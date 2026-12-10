@@ -1,0 +1,303 @@
+// Galería de plantillas y vista previa
+.tk-templates-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-4);
+}
+
+.tk-templates-search {
+  max-width: 420px;
+}
+
+.tk-templates-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--tk-space-2);
+  flex-wrap: wrap;
+}
+
+.tk-template-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--tk-radius-full);
+  border: 1px solid var(--tk-border-subtle);
+  background-color: var(--tk-bg-surface);
+  color: var(--tk-text-secondary);
+  font-size: var(--tk-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--tk-duration-fast) var(--tk-ease-standard),
+    border-color var(--tk-duration-fast) var(--tk-ease-standard),
+    color var(--tk-duration-fast) var(--tk-ease-standard);
+
+  &:hover {
+    border-color: var(--tk-border-default);
+    color: var(--tk-text-primary);
+  }
+
+  &--active {
+    background-color: var(--tk-brand-primary);
+    border-color: var(--tk-brand-primary);
+    color: var(--tk-text-on-brand);
+    font-weight: 600;
+  }
+}
+
+.tk-templates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: var(--tk-space-5);
+}
+
+.tk-template-card {
+  border-radius: var(--tk-radius-lg);
+  border: 1px solid var(--tk-border-subtle);
+  background-color: var(--tk-bg-surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--tk-shadow-sm);
+  transition:
+    transform var(--tk-duration-fast) var(--tk-ease-standard),
+    box-shadow var(--tk-duration-fast) var(--tk-ease-standard);
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--tk-shadow-md);
+  }
+
+  &__cover {
+    position: relative;
+    height: 108px;
+    padding: var(--tk-space-3);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  &__cover-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__badges {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  &__body {
+    flex: 1;
+    padding: var(--tk-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--tk-space-2);
+  }
+
+  &__title {
+    font-size: var(--tk-text-md);
+    font-weight: 600;
+    color: var(--tk-text-primary);
+  }
+
+  &__desc {
+    font-size: var(--tk-text-sm);
+    color: var(--tk-text-muted);
+    flex: 1;
+  }
+
+  &__footer {
+    margin-top: var(--tk-space-3);
+    padding-top: var(--tk-space-3);
+    border-top: 1px solid var(--tk-border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--tk-space-2);
+  }
+
+  &__counts {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--tk-space-3);
+    font-size: var(--tk-text-xs);
+    color: var(--tk-text-muted);
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+  }
+}
+
+.tk-template-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-5);
+
+  &__banner {
+    position: relative;
+    height: 82px;
+    border-radius: var(--tk-radius-lg);
+    padding: var(--tk-space-3);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+
+  &__banner-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__badges {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  &__lists {
+    display: flex;
+    gap: var(--tk-space-3);
+    overflow-x: auto;
+    padding-bottom: var(--tk-space-2);
+  }
+}
+
+.tk-template-list {
+  width: 220px;
+  flex-shrink: 0;
+  border-radius: var(--tk-radius-md);
+  border: 1px solid var(--tk-list-slate-border);
+  background-color: var(--tk-list-slate-bg);
+  padding: var(--tk-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-2);
+
+  &--default,
+  &--slate {
+    background-color: var(--tk-list-slate-bg);
+    border-color: var(--tk-list-slate-border);
+  }
+
+  &--blue {
+    background-color: var(--tk-list-blue-bg);
+    border-color: var(--tk-list-blue-border);
+  }
+
+  &--emerald {
+    background-color: var(--tk-list-emerald-bg);
+    border-color: var(--tk-list-emerald-border);
+  }
+
+  &--amber {
+    background-color: var(--tk-list-amber-bg);
+    border-color: var(--tk-list-amber-border);
+  }
+
+  &--rose,
+  &--pink {
+    background-color: var(--tk-list-rose-bg);
+    border-color: var(--tk-list-rose-border);
+  }
+
+  &--violet {
+    background-color: var(--tk-list-violet-bg);
+    border-color: var(--tk-list-violet-border);
+  }
+
+  &--teal {
+    background-color: var(--tk-list-teal-bg);
+    border-color: var(--tk-list-teal-border);
+  }
+
+  &--orange {
+    background-color: var(--tk-list-orange-bg);
+    border-color: var(--tk-list-orange-border);
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--tk-text-xs);
+    font-weight: 700;
+    color: var(--tk-text-primary);
+  }
+
+  &__cards {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__card {
+    padding: 8px 10px;
+    border-radius: var(--tk-radius-sm);
+    background-color: var(--tk-bg-surface);
+    border: 1px solid var(--tk-border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__card-title {
+    font-size: var(--tk-text-xs);
+    font-weight: 500;
+    color: var(--tk-text-primary);
+  }
+
+  &__labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  &__label-chip {
+    padding: 1px 6px;
+    border-radius: var(--tk-radius-full);
+    background-color: var(--tk-brand-primary-soft);
+    color: var(--tk-brand-primary);
+    font-size: 0.65rem;
+    font-weight: 600;
+  }
+
+  &__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    color: var(--tk-text-muted);
+  }
+}
+
+.tk-template-use-form {
+  padding-top: var(--tk-space-4);
+  border-top: 1px solid var(--tk-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-3);
+
+  &__title {
+    font-size: var(--tk-text-md);
+    font-weight: 600;
+    color: var(--tk-text-primary);
+  }
+}

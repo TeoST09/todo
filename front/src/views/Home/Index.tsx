@@ -1,28 +1,26 @@
-import { useState } from 'react'
-import { FiGrid, FiLogOut, FiMonitor, FiMoon, FiSun } from 'react-icons/fi'
-import { useNavigate } from 'react-router-dom'
+import { useMemo } from 'react'
+import {
+  FiClock,
+  FiCompass,
+  FiGrid,
+  FiLayout,
+  FiPlus,
+  FiSettings,
+  FiStar,
+  FiUsers
+} from 'react-icons/fi'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import { Badge } from '@/components/General/Badge'
+import { BoardCard } from '@/components/Boards/BoardCard'
 import { Btn } from '@/components/General/Btn'
 import { Card } from '@/components/General/Card'
-import { ConfirmDialog } from '@/components/General/ConfirmDialog'
-import { Dropdown } from '@/components/General/Dropdown'
 import { EmptyState } from '@/components/General/EmptyState'
+import { Loader } from '@/components/General/Loader'
 import { PlanBadge } from '@/components/General/PlanBadge'
-import { Version } from '@/components/General/Version'
-import logoUrl from '@/resources/img/logo.svg'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
-import { logoutUser } from '@/store/slices/authSlice'
-import {
-  setCardDensity,
-  setLanguage,
-  setReduceMotion,
-  setTextSize,
-  setTheme
-} from '@/store/slices/uiSlice'
-import type { DropdownItem } from '@/types/components'
-import type { CardDensity, LanguageCode, SegmentedOption, TextSize, ThemeMode } from '@/types/ui'
-import { getUserInitials } from '@/utils/mixins'
+import { openCreateModal, toggleBoardStar } from '@/store/slices/workspaceSlice'
+import type { WorkspaceBoardSummary } from '@/types/workspace'
+import { readRecentBoardsForUser, recordRecentBoardVisit } from '@/utils/backgrounds'
 
 export const HomeIndex = () => {
   const dispatch = useAppDispatch()
@@ -30,278 +28,264 @@ export const HomeIndex = () => {
   const { t } = useTranslate()
 
   const user = useAppSelector(state => state.auth.user)
-  const submitting = useAppSelector(state => state.auth.submitting)
-  const ui = useAppSelector(state => state.ui)
+  const workspaces = useAppSelector(state => state.workspaces.workspaces)
+  const workspacesLoading = useAppSelector(state => state.workspaces.workspacesLoading)
 
-  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
+  const workspaceNameMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const workspace of workspaces) {
+      map.set(workspace.id, workspace.name)
+    }
+    return map
+  }, [workspaces])
 
-  const handleConfirmLogout = async () => {
-    await dispatch(logoutUser())
-    setLogoutDialogOpen(false)
-    toast.success(t('auth.logout.success'))
-    navigate('/login', { replace: true })
-  }
+  const openBoards = useMemo(
+    () => workspaces.flatMap(workspace => workspace.boards.filter(board => !board.isClosed)),
+    [workspaces]
+  )
 
-  const themeOptions: SegmentedOption<ThemeMode>[] = [
-    { value: 'light', label: t('common.themeLight') },
-    { value: 'dark', label: t('common.themeDark') },
-    { value: 'system', label: t('common.themeSystem') }
-  ]
+  const starredBoards = useMemo(() => openBoards.filter(board => board.isStarred), [openBoards])
 
-  const densityOptions: SegmentedOption<CardDensity>[] = [
-    { value: 'comfortable', label: t('common.densityComfortable') },
-    { value: 'compact', label: t('common.densityCompact') }
-  ]
-
-  const textSizeOptions: SegmentedOption<TextSize>[] = [
-    { value: 'small', label: t('common.textSizeSmall') },
-    { value: 'normal', label: t('common.textSizeNormal') },
-    { value: 'large', label: t('common.textSizeLarge') }
-  ]
-
-  const languageOptions: SegmentedOption<LanguageCode>[] = [
-    { value: 'es', label: t('common.languageEs') },
-    { value: 'en', label: t('common.languageEn') }
-  ]
-
-  const userMenuItems: DropdownItem[] = [
-    {
-      id: 'switch-theme-light',
-      label: `${t('common.theme')}: ${t('common.themeLight')}`,
-      icon: <FiSun />,
-      disabled: ui.theme === 'light',
-      onSelect: () => {
-        dispatch(setTheme('light'))
-      }
-    },
-    {
-      id: 'switch-theme-dark',
-      label: `${t('common.theme')}: ${t('common.themeDark')}`,
-      icon: <FiMoon />,
-      disabled: ui.theme === 'dark',
-      onSelect: () => {
-        dispatch(setTheme('dark'))
-      }
-    },
-    {
-      id: 'switch-theme-system',
-      label: `${t('common.theme')}: ${t('common.themeSystem')}`,
-      icon: <FiMonitor />,
-      disabled: ui.theme === 'system',
-      onSelect: () => {
-        dispatch(setTheme('system'))
-      }
-    },
-    {
-      id: 'sign-out',
-      label: t('common.logout'),
-      icon: <FiLogOut />,
-      danger: true,
-      onSelect: () => {
-        setLogoutDialogOpen(true)
+  const recentBoards = useMemo(() => {
+    const stored = readRecentBoardsForUser(user?.id)
+    const boardById = new Map(openBoards.map(board => [board.id, board]))
+    const resolved: WorkspaceBoardSummary[] = []
+    for (const entry of stored) {
+      const liveBoard = boardById.get(entry.boardId)
+      if (liveBoard) {
+        resolved.push(liveBoard)
       }
     }
-  ]
+    return resolved
+  }, [user?.id, openBoards])
+
+  const handleOpenBoard = (board: WorkspaceBoardSummary) => {
+    if (user?.id) {
+      recordRecentBoardVisit(user.id, board)
+    }
+    navigate(`/boards/${board.id}`)
+  }
+
+  const handleToggleStar = async (board: WorkspaceBoardSummary) => {
+    const result = await dispatch(
+      toggleBoardStar({ boardId: board.id, isStarred: board.isStarred })
+    )
+    if (toggleBoardStar.rejected.match(result)) {
+      toast.error(result.payload?.message ?? t('errors.generic'))
+    }
+  }
 
   const displayName = user?.fullName ?? t('brand.name')
-  const initials = getUserInitials(displayName)
+  const hasAnyActivity = openBoards.length > 0
 
   return (
-    <div className="tk-shell">
-      <header className="tk-topbar">
-        <div className="tk-brand-mark">
-          <img src={logoUrl} alt={t('brand.name')} className="tk-brand-mark__logo" />
-          <span className="tk-brand-mark__name">{t('brand.name')}</span>
+    <div className="tk-page">
+      <section className="tk-page-hero">
+        <div className="tk-page-hero__text">
+          <h1 className="tk-page-hero__title">{t('home.greeting', { name: displayName })}</h1>
+          <p className="tk-page-hero__subtitle">{t('home.subtitle')}</p>
         </div>
 
-        <div className="tk-topbar__actions">
-          <PlanBadge tier="free" showUpgradeHint />
-
-          <Version />
-
-          <Dropdown
-            trigger={
-              <span className="tk-avatar-chip">
-                <span className="tk-avatar-chip__initials" aria-hidden="true">
-                  {initials}
-                </span>
-                <span className="tk-avatar-chip__name">{displayName}</span>
-              </span>
-            }
-            triggerAriaLabel={t('common.menu')}
-            items={userMenuItems}
-          />
-        </div>
-      </header>
-
-      <main className="tk-shell-main">
-        <section className="tk-shell-hero">
-          <div>
-            <h1 className="tk-shell-hero__title">{t('home.greeting', { name: displayName })}</h1>
-            <p className="tk-shell-hero__subtitle">{t('home.subtitle')}</p>
-          </div>
-
+        <div className="tk-page-hero__actions">
           <Btn
-            variant="secondary"
-            leftIcon={<FiLogOut />}
-            onClick={() => setLogoutDialogOpen(true)}
+            variant="primary"
+            leftIcon={<FiPlus />}
+            onClick={() => dispatch(openCreateModal({ tab: 'board' }))}
           >
-            {t('common.logout')}
+            {t('home.createBoardCta')}
           </Btn>
-        </section>
-
-        <div className="tk-home-grid">
-          <Card padding="lg" ariaLabel={t('home.accountSectionTitle')}>
-            <div className="tk-section-head">
-              <h2 className="tk-section-head__title">{t('home.accountSectionTitle')}</h2>
-              <Badge tone="success" size="sm">
-                {t('home.accountRole')}
-              </Badge>
-            </div>
-
-            <dl className="tk-meta-list">
-              <div className="tk-meta-list__row">
-                <dt>{t('home.usernameLabel')}</dt>
-                <dd>{user?.username ?? '-'}</dd>
-              </div>
-              <div className="tk-meta-list__row">
-                <dt>{t('home.emailLabel')}</dt>
-                <dd>{user?.email ?? '-'}</dd>
-              </div>
-            </dl>
-          </Card>
-
-          <Card padding="lg" ariaLabel={t('home.preferencesTitle')}>
-            <div className="tk-section-head">
-              <h2 className="tk-section-head__title">{t('home.preferencesTitle')}</h2>
-            </div>
-            <p className="tk-section-subtitle">{t('home.preferencesSubtitle')}</p>
-
-            <div className="tk-pref-groups">
-              <div className="tk-pref-group">
-                <span className="tk-pref-group__label">{t('common.theme')}</span>
-                <div className="tk-segmented" role="group" aria-label={t('common.theme')}>
-                  {themeOptions.map(option => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={[
-                        'tk-segmented__btn',
-                        ui.theme === option.value ? 'tk-segmented__btn--active' : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      aria-pressed={ui.theme === option.value}
-                      onClick={() => dispatch(setTheme(option.value))}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="tk-pref-group">
-                <span className="tk-pref-group__label">{t('common.language')}</span>
-                <div className="tk-segmented" role="group" aria-label={t('common.language')}>
-                  {languageOptions.map(option => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={[
-                        'tk-segmented__btn',
-                        ui.language === option.value ? 'tk-segmented__btn--active' : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      aria-pressed={ui.language === option.value}
-                      onClick={() => dispatch(setLanguage(option.value))}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="tk-pref-group">
-                <span className="tk-pref-group__label">{t('common.density')}</span>
-                <div className="tk-segmented" role="group" aria-label={t('common.density')}>
-                  {densityOptions.map(option => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={[
-                        'tk-segmented__btn',
-                        ui.cardDensity === option.value ? 'tk-segmented__btn--active' : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      aria-pressed={ui.cardDensity === option.value}
-                      onClick={() => dispatch(setCardDensity(option.value))}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="tk-pref-group">
-                <span className="tk-pref-group__label">{t('common.textSize')}</span>
-                <div className="tk-segmented" role="group" aria-label={t('common.textSize')}>
-                  {textSizeOptions.map(option => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={[
-                        'tk-segmented__btn',
-                        ui.textSize === option.value ? 'tk-segmented__btn--active' : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      aria-pressed={ui.textSize === option.value}
-                      onClick={() => dispatch(setTextSize(option.value))}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="tk-pref-group tk-pref-group--inline">
-                <span className="tk-pref-group__label">{t('common.reduceMotion')}</span>
-                <Btn
-                  variant={ui.reduceMotion ? 'primary' : 'secondary'}
-                  size="sm"
-                  aria-pressed={ui.reduceMotion}
-                  onClick={() => dispatch(setReduceMotion(!ui.reduceMotion))}
-                >
-                  {ui.reduceMotion ? t('common.enabled') : t('common.disabled')}
-                </Btn>
-              </div>
-            </div>
-          </Card>
+          <Btn variant="secondary" leftIcon={<FiLayout />} onClick={() => navigate('/templates')}>
+            {t('home.exploreTemplatesCta')}
+          </Btn>
         </div>
+      </section>
 
-        <Card padding="lg" ariaLabel={t('home.workspacesTitle')}>
-          <EmptyState
-            icon={<FiGrid />}
-            title={t('home.workspacesEmptyTitle')}
-            description={t('home.workspacesEmptyDescription')}
-          />
-        </Card>
-      </main>
+      {workspacesLoading && workspaces.length === 0 ? (
+        <div className="tk-page-loader">
+          <Loader label={t('common.loading')} />
+        </div>
+      ) : (
+        <>
+          {starredBoards.length > 0 && (
+            <section className="tk-section" aria-label={t('home.starredTitle')}>
+              <div className="tk-section__header">
+                <h2 className="tk-section__title">
+                  <FiStar aria-hidden="true" />
+                  <span>{t('home.starredTitle')}</span>
+                </h2>
+                <Link to="/boards" className="tk-link tk-link--subtle">
+                  {t('home.viewAllBoards')}
+                </Link>
+              </div>
 
-      <ConfirmDialog
-        open={logoutDialogOpen}
-        title={t('auth.logout.confirmTitle')}
-        description={t('auth.logout.confirmDescription')}
-        confirmLabel={t('common.logout')}
-        cancelLabel={t('common.cancel')}
-        closeLabel={t('common.close')}
-        tone="danger"
-        loading={submitting}
-        onConfirm={handleConfirmLogout}
-        onCancel={() => setLogoutDialogOpen(false)}
-      />
+              <div className="tk-board-grid">
+                {starredBoards.map(board => (
+                  <BoardCard
+                    key={board.id}
+                    board={board}
+                    workspaceName={workspaceNameMap.get(board.workspaceId)}
+                    onToggleStar={handleToggleStar}
+                    onOpenBoard={handleOpenBoard}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {recentBoards.length > 0 && (
+            <section className="tk-section" aria-label={t('home.recentTitle')}>
+              <div className="tk-section__header">
+                <h2 className="tk-section__title">
+                  <FiClock aria-hidden="true" />
+                  <span>{t('home.recentTitle')}</span>
+                </h2>
+              </div>
+
+              <div className="tk-board-grid">
+                {recentBoards.map(board => (
+                  <BoardCard
+                    key={board.id}
+                    board={board}
+                    workspaceName={workspaceNameMap.get(board.workspaceId)}
+                    onToggleStar={handleToggleStar}
+                    onOpenBoard={handleOpenBoard}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!hasAnyActivity && (
+            <Card padding="lg" ariaLabel={t('home.emptyActivityTitle')}>
+              <EmptyState
+                icon={<FiCompass />}
+                title={t('home.emptyActivityTitle')}
+                description={t('home.emptyActivityDescription')}
+                action={
+                  <div className="tk-inline-actions">
+                    <Btn
+                      variant="primary"
+                      leftIcon={<FiPlus />}
+                      onClick={() =>
+                        dispatch(
+                          openCreateModal({
+                            tab: workspaces.length === 0 ? 'workspace' : 'board'
+                          })
+                        )
+                      }
+                    >
+                      {workspaces.length === 0
+                        ? t('topbar.createWorkspace')
+                        : t('home.createBoardCta')}
+                    </Btn>
+                    <Btn
+                      variant="secondary"
+                      leftIcon={<FiLayout />}
+                      onClick={() => navigate('/templates')}
+                    >
+                      {t('home.exploreTemplatesCta')}
+                    </Btn>
+                  </div>
+                }
+              />
+            </Card>
+          )}
+
+          <section className="tk-section" aria-label={t('home.workspacesTitle')}>
+            <div className="tk-section__header">
+              <h2 className="tk-section__title">
+                <FiGrid aria-hidden="true" />
+                <span>{t('home.workspacesTitle')}</span>
+              </h2>
+              <Btn
+                variant="ghost"
+                size="sm"
+                leftIcon={<FiPlus />}
+                onClick={() => dispatch(openCreateModal({ tab: 'workspace' }))}
+              >
+                {t('topbar.createWorkspace')}
+              </Btn>
+            </div>
+
+            {workspaces.length === 0 ? (
+              <Card padding="lg">
+                <EmptyState
+                  icon={<FiGrid />}
+                  title={t('home.workspacesEmptyTitle')}
+                  description={t('home.workspacesEmptyDescription')}
+                  action={
+                    <Btn
+                      variant="primary"
+                      leftIcon={<FiPlus />}
+                      onClick={() => dispatch(openCreateModal({ tab: 'workspace' }))}
+                    >
+                      {t('topbar.createWorkspace')}
+                    </Btn>
+                  }
+                />
+              </Card>
+            ) : (
+              <div className="tk-workspace-summary-grid">
+                {workspaces.map(workspace => (
+                  <Card key={workspace.id} padding="md" interactive>
+                    <div className="tk-ws-summary-card">
+                      <div className="tk-ws-summary-card__head">
+                        <div className="tk-ws-summary-card__identity">
+                          <span className="tk-ws-summary-card__avatar" aria-hidden="true">
+                            {workspace.name.slice(0, 1).toUpperCase()}
+                          </span>
+                          <div>
+                            <h3 className="tk-ws-summary-card__name">{workspace.name}</h3>
+                            <p className="tk-ws-summary-card__stats">
+                              {t('home.workspacesSummary', {
+                                boards: workspace.openBoardsCount,
+                                members: workspace.membersCount
+                              })}
+                            </p>
+                          </div>
+                        </div>
+
+                        <PlanBadge tier={workspace.planTier} />
+                      </div>
+
+                      {workspace.description && (
+                        <p className="tk-ws-summary-card__desc">{workspace.description}</p>
+                      )}
+
+                      <div className="tk-ws-summary-card__links">
+                        <Btn
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<FiGrid />}
+                          onClick={() => navigate(`/boards?workspace=${workspace.id}`)}
+                        >
+                          {t('nav.boards')}
+                        </Btn>
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          leftIcon={<FiUsers />}
+                          onClick={() => navigate(`/workspaces/${workspace.id}/members`)}
+                        >
+                          {t('home.openMembers')}
+                        </Btn>
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          leftIcon={<FiSettings />}
+                          onClick={() => navigate(`/workspaces/${workspace.id}/settings`)}
+                        >
+                          {t('home.openSettings')}
+                        </Btn>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </div>
   )
 }

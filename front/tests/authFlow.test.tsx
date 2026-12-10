@@ -11,6 +11,7 @@ import { api } from '@/utils/api'
 import { readUiStorage, writeUiStorage } from '@/utils/storage'
 import { Login } from '@/views/Auth/Login'
 import { Register } from '@/views/Auth/Register'
+import { AppShell } from '@/components/Layout/AppShell'
 import { HomeIndex } from '@/views/Home/Index'
 
 const sampleProfile: UserProfile = {
@@ -184,11 +185,26 @@ describe('Flujo de autenticación y sesión', () => {
     expect(store.getState().auth.user?.username).toBe('sofia-herrera')
   })
 
-  it('limpia claves temporales de localStorage al confirmar cierre de sesión en HomeIndex', async () => {
+  it('limpia claves temporales de localStorage al confirmar cierre de sesión desde AppShell', async () => {
     const user = userEvent.setup()
-    writeUiStorage('recentBoards', ['board-alpha'])
+    writeUiStorage('recentBoards', {
+      userId: 'user-1',
+      items: [
+        {
+          boardId: 'board-alpha',
+          workspaceId: 'ws-1',
+          title: 'Alpha',
+          backgroundType: 'gradient',
+          backgroundValue: 'grad-ocean',
+          visitedAt: '2026-12-10T00:00:00.000Z'
+        }
+      ]
+    })
     writeUiStorage('boardFilters', { onlyMine: true })
 
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: { ok: true, data: { workspaces: [] } }
+    })
     vi.spyOn(api, 'post').mockResolvedValueOnce({
       data: { ok: true, data: { loggedOut: true } }
     })
@@ -197,12 +213,15 @@ describe('Flujo de autenticación y sesión', () => {
     render(
       <Provider store={store}>
         <MemoryRouter initialEntries={['/']}>
-          <HomeIndex />
+          <AppShell>
+            <HomeIndex />
+          </AppShell>
         </MemoryRouter>
       </Provider>
     )
 
-    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }))
+    await user.click(screen.getByRole('button', { name: 'Menú de usuario' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }))
     const dialogConfirmButtons = screen.getAllByRole('button', { name: 'Cerrar sesión' })
     await user.click(dialogConfirmButtons[dialogConfirmButtons.length - 1])
 
@@ -218,7 +237,7 @@ describe('Flujo de autenticación y sesión', () => {
     writeUiStorage('recentBoards', ['board-alpha'])
 
     api.defaults.adapter = async config => {
-      if (config.url?.includes('/me')) {
+      if (config.url === '/me' || config.url?.endsWith('/me')) {
         throw createUnauthorizedError(config)
       }
       return {
@@ -253,7 +272,7 @@ describe('Flujo de autenticación y sesión', () => {
     let meCalls = 0
 
     api.defaults.adapter = async config => {
-      if (config.url?.includes('/me')) {
+      if (config.url === '/me' || config.url?.endsWith('/me')) {
         meCalls += 1
         if (meCalls === 1) {
           return {

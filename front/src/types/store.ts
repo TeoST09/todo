@@ -1,5 +1,6 @@
 import type { createAppStore } from '@/store/store'
-import type { AuthSliceState } from '@/types/auth'
+import type { ApiErrorPayload, AuthSliceState } from '@/types/auth'
+import type { WorkspaceSliceState } from '@/types/workspace'
 
 export type AppStore = ReturnType<typeof createAppStore>
 
@@ -14,4 +15,16 @@ export interface ThunkRejectConfig {
 export interface AuthThunkConfig {
   state: { auth: AuthSliceState }
   rejectValue: string
+}
+
+export interface WorkspaceThunkConfig {
+  state: {
+    auth: AuthSliceState
+    workspaces: WorkspaceSliceState
+  }
+  rejectValue: ApiErrorPayload
+}
+
+export interface AbortableRequest {
+  abort: () => void
 }

@@ -1,4 +1,4 @@
-import type { CardDensity, LanguageCode, TextSize, ThemeMode } from '@/types/ui'
+import type { CardDensity, LanguageCode, PlanTier, TextSize, ThemeMode } from '@/types/ui'
 
 export type UserRole = 'user' | 'admin'
 
@@ -82,6 +82,7 @@ export interface ApiErrorPayload {
   message: string
   statusCode?: number
   details?: ValidationFieldError[]
+  requiredPlan?: PlanTier
 }
 
 export interface ApiSuccessEnvelope<TData> {

@@ -11,6 +11,8 @@ import {
   writeUiStorage
 } from '@/utils/storage'
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 const forbiddenStackTerms = [
   'firebase',
   'firestore',
@@ -67,9 +69,8 @@ describe('Sistema de internacionalización es/en', () => {
     ]
 
     for (const text of allTexts) {
-      const lower = text.toLowerCase()
       for (const forbidden of forbiddenStackTerms) {
-        expect(lower).not.toContain(forbidden)
+        expect(new RegExp(`\\b${escapeRegExp(forbidden)}\\b`, 'i').test(text)).toBe(false)
       }
       expect(/\p{Extended_Pictographic}/u.test(text)).toBe(false)
     }

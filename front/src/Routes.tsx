@@ -1,6 +1,9 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { Card } from '@/components/General/Card'
+import { EmptyState } from '@/components/General/EmptyState'
 import { Loader } from '@/components/General/Loader'
+import { AppShell } from '@/components/Layout/AppShell'
 import { useAppSelector, useTranslate } from '@/store/hooks'
 import type { RouteGuardProps } from '@/types/components'
 
@@ -17,6 +20,40 @@ const ResetPassword = lazy(() =>
 const HomeIndex = lazy(() =>
   import('@/views/Home/Index').then(module => ({ default: module.HomeIndex }))
 )
+const BoardsIndex = lazy(() =>
+  import('@/views/Boards/Index').then(module => ({ default: module.BoardsIndex }))
+)
+const BoardsShow = lazy(() =>
+  import('@/views/Boards/Show').then(module => ({ default: module.BoardsShow }))
+)
+const WorkspaceMembers = lazy(() =>
+  import('@/views/Workspaces/Members').then(module => ({ default: module.WorkspaceMembers }))
+)
+const WorkspaceSettings = lazy(() =>
+  import('@/views/Workspaces/Settings').then(module => ({ default: module.WorkspaceSettings }))
+)
+const AcceptInvitation = lazy(() =>
+  import('@/views/Workspaces/AcceptInvitation').then(module => ({
+    default: module.AcceptInvitation
+  }))
+)
+const TemplatesIndex = lazy(() =>
+  import('@/views/Templates/Index').then(module => ({ default: module.TemplatesIndex }))
+)
+
+const SectionPlaceholder = () => {
+  const { t } = useTranslate()
+  return (
+    <div className="tk-page">
+      <Card padding="lg">
+        <EmptyState
+          title={t('placeholder.sectionTitle')}
+          description={t('placeholder.sectionDescription')}
+        />
+      </Card>
+    </div>
+  )
+}
 
 export const ProtectedRoute = ({ children }: RouteGuardProps) => {
   const user = useAppSelector(state => state.auth.user)
@@ -89,13 +126,25 @@ export const AppRoutes = () => {
           }
         />
         <Route
-          path="/"
           element={
             <ProtectedRoute>
-              <HomeIndex />
+              <AppShell />
             </ProtectedRoute>
           }
-        />
+        >
+          <Route path="/" element={<HomeIndex />} />
+          <Route path="/boards" element={<BoardsIndex />} />
+          <Route path="/boards/:boardId" element={<BoardsShow />} />
+          <Route path="/templates" element={<TemplatesIndex />} />
+          <Route path="/workspaces/:workspaceId/members" element={<WorkspaceMembers />} />
+          <Route path="/workspaces/:workspaceId/settings" element={<WorkspaceSettings />} />
+          <Route path="/invitations/accept" element={<AcceptInvitation />} />
+          <Route path="/settings" element={<SectionPlaceholder />} />
+          <Route path="/settings/profile" element={<SectionPlaceholder />} />
+          <Route path="/settings/activity" element={<SectionPlaceholder />} />
+          <Route path="/my-cards" element={<SectionPlaceholder />} />
+          <Route path="/admin" element={<SectionPlaceholder />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

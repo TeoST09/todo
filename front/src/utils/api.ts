@@ -43,6 +43,16 @@ api.interceptors.response.use(
   }
 )
 
+export const isRequestCanceled = (error: unknown): boolean => {
+  if (axios.isCancel(error)) {
+    return true
+  }
+  if (axios.isAxiosError(error) && error.code === 'ERR_CANCELED') {
+    return true
+  }
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
 export const extractApiError = (error: unknown, fallbackMessage: string): ApiErrorPayload => {
   if (axios.isAxiosError<ApiErrorEnvelope>(error)) {
     const statusCode = error.response?.status
@@ -57,7 +67,8 @@ export const extractApiError = (error: unknown, fallbackMessage: string): ApiErr
         code: envelopeError.code || 'REQUEST_FAILED',
         message: envelopeError.message,
         statusCode,
-        details: envelopeError.details
+        details: envelopeError.details,
+        requiredPlan: envelopeError.requiredPlan
       }
     }
 
