@@ -80,7 +80,13 @@ const KanbanListColumnInner = ({
   onOpenAutomation,
   onRequestUpgrade,
   onArchivedWithUndo,
-  onSelectCard
+  onSelectCard,
+  focusedCardId = null,
+  reduceMotion = false,
+  openAddCardSignal = 0,
+  onFocusCard,
+  onQuickEditCard,
+  onToggleCardDone
 }: KanbanListColumnProps) => {
   const dispatch = useAppDispatch()
   const { t } = useTranslate()
@@ -125,6 +131,12 @@ const KanbanListColumnInner = ({
       cardInputRef.current?.focus()
     }
   }, [addingCard])
+
+  useEffect(() => {
+    if (openAddCardSignal > 0 && canWrite && !isCollapsed && !isOverlay) {
+      setAddingCard(true)
+    }
+  }, [canWrite, isCollapsed, isOverlay, openAddCardSignal])
 
   const cardIds = useMemo(() => visibleCards.map(card => card.id), [visibleCards])
   const colorClass = resolveListColorClass(list.colorKey)
@@ -372,9 +384,15 @@ const KanbanListColumnInner = ({
               key={card.id}
               card={card}
               labelsById={labelsById}
+              customFields={customFields}
               showCardCovers={showCardCovers}
               canWrite={canWrite}
+              isFocused={focusedCardId === card.id}
+              reduceMotion={reduceMotion}
               onSelectCard={onSelectCard}
+              onFocusCard={onFocusCard}
+              onQuickEditCard={onQuickEditCard}
+              onToggleCardDone={onToggleCardDone}
             />
           ))}
         </div>

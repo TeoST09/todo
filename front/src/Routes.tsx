@@ -127,6 +127,10 @@ export const AppRoutes = () => {
         />
         <Route path="/boards/public/:shareToken" element={<BoardsShow isPublicRoute />} />
         <Route
+          path="/boards/public/:shareToken/cards/:cardId"
+          element={<BoardsShow isPublicRoute />}
+        />
+        <Route
           element={
             <ProtectedRoute>
               <AppShell />
@@ -136,6 +140,7 @@ export const AppRoutes = () => {
           <Route path="/" element={<HomeIndex />} />
           <Route path="/boards" element={<BoardsIndex />} />
           <Route path="/boards/:boardId" element={<BoardsShow />} />
+          <Route path="/boards/:boardId/cards/:cardId" element={<BoardsShow />} />
           <Route path="/templates" element={<TemplatesIndex />} />
           <Route path="/workspaces/:workspaceId/members" element={<WorkspaceMembers />} />
           <Route path="/workspaces/:workspaceId/settings" element={<WorkspaceSettings />} />

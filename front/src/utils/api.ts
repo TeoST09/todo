@@ -68,7 +68,8 @@ export const extractApiError = (error: unknown, fallbackMessage: string): ApiErr
         message: envelopeError.message,
         statusCode,
         details: envelopeError.details,
-        requiredPlan: envelopeError.requiredPlan
+        requiredPlan: envelopeError.requiredPlan,
+        latestCard: envelopeError.latestCard
       }
     }
 

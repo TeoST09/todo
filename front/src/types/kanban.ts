@@ -568,6 +568,7 @@ export interface MoveCardPayload {
   cardId: string
   sourceListId: string
   targetListId: string
+  targetBoardId?: string
   targetIndex: number
   position: number
 }
@@ -799,6 +800,7 @@ export interface DragItemData {
 export interface BoardRouteParamsFull extends Record<string, string | undefined> {
   boardId?: string
   shareToken?: string
+  cardId?: string
 }
 
 export interface BoardsShowProps {
@@ -881,10 +883,16 @@ export interface BoardTemplateModalProps {
 export interface KanbanCardPreviewProps {
   card: BoardFullCardItem
   labelsById: BoardLabelMap
+  customFields?: CustomFieldDefinitionItem[]
   showCardCovers: boolean
   canWrite: boolean
   isOverlay?: boolean
+  isFocused?: boolean
+  reduceMotion?: boolean
   onSelectCard?: (card: BoardFullCardItem) => void
+  onFocusCard?: (cardId: string | null) => void
+  onQuickEditCard?: (card: BoardFullCardItem) => void
+  onToggleCardDone?: (card: BoardFullCardItem) => void
 }
 
 export interface ListActionsMenuProps {
@@ -941,6 +949,12 @@ export interface KanbanListColumnProps {
   onRequestUpgrade: (featureName: string, requiredPlan: PlanTier) => void
   onArchivedWithUndo: (activityId: string, label: string) => void
   onSelectCard?: (card: BoardFullCardItem) => void
+  focusedCardId?: string | null
+  reduceMotion?: boolean
+  openAddCardSignal?: number
+  onFocusCard?: (cardId: string | null) => void
+  onQuickEditCard?: (card: BoardFullCardItem) => void
+  onToggleCardDone?: (card: BoardFullCardItem) => void
 }
 
 export interface BoardBottomBarProps {
@@ -988,4 +1002,15 @@ export interface ActiveDragEntity {
 export interface PaneResizeDragState {
   pane: ResizablePaneKey
   startX: number
+}
+
+export interface SyncKanbanCardCountersPayload {
+  cardId: string
+  counters: CardFrontCounters
+}
+
+export interface FrontCustomFieldChip {
+  id: string
+  label: string
+  value: string
 }

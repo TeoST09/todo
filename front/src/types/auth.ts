@@ -83,6 +83,7 @@ export interface ApiErrorPayload {
   statusCode?: number
   details?: ValidationFieldError[]
   requiredPlan?: PlanTier
+  latestCard?: unknown
 }
 
 export interface ApiSuccessEnvelope<TData> {

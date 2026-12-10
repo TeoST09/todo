@@ -25,9 +25,22 @@ import {
   useRef,
   useState
 } from 'react'
-import { FiArrowLeft, FiCalendar, FiInbox, FiPlus, FiTrash2, FiTrello, FiX } from 'react-icons/fi'
+import {
+  FiArrowLeft,
+  FiCalendar,
+  FiInbox,
+  FiPlus,
+  FiRepeat,
+  FiRotateCcw,
+  FiRotateCw,
+  FiTrash2,
+  FiTrello,
+  FiX
+} from 'react-icons/fi'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
+import { CardDetailModal } from '@/components/Cards/CardDetailModal'
+import { QuickCardActionsPopover } from '@/components/Cards/QuickCardActionsPopover'
 import { Badge } from '@/components/General/Badge'
 import { Btn } from '@/components/General/Btn'
 import { Card } from '@/components/General/Card'
@@ -48,6 +61,15 @@ import { PinnedBoardSwitcher } from '@/components/Kanban/PinnedBoardSwitcher'
 import { QuickBoardSwitcherModal } from '@/components/Layout/QuickBoardSwitcherModal'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
 import {
+  applyCardSummaryPatch,
+  toggleCardLabel,
+  toggleCardMember,
+  toggleCardVote,
+  toggleCardWatch,
+  updateCardDetail
+} from '@/store/slices/cardDetailSlice'
+import {
+  archiveKanbanCard,
   clearKanbanState,
   closeKanbanBoard,
   createKanbanList,
@@ -59,6 +81,12 @@ import {
   updateKanbanBoard
 } from '@/store/slices/kanbanSlice'
 import { fetchWorkspaces } from '@/store/slices/workspaceSlice'
+import type {
+  CardAddPopoverTab,
+  QuickEditFocusTarget,
+  RepeatableCardAction,
+  UndoStackEntry
+} from '@/types/cardDetail'
 import type {
   ActiveDragEntity,
   BoardFullCardItem,
@@ -102,12 +130,13 @@ const isEditableElement = (target: EventTarget | null): boolean => {
 }
 
 export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
-  const { boardId, shareToken } = useParams<BoardRouteParamsFull>()
+  const { boardId, shareToken, cardId } = useParams<BoardRouteParamsFull>()
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const { t } = useTranslate()
 
   const user = useAppSelector(state => state.auth.user)
+  const reduceMotion = useAppSelector(state => state.ui.reduceMotion)
   const workspaces = useAppSelector(state => state.workspaces.workspaces)
 
   const board = useAppSelector(state => state.kanban.board)
@@ -117,6 +146,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const customFields = useAppSelector(state => state.kanban.customFields)
   const customFieldsReadOnly = useAppSelector(state => state.kanban.customFieldsReadOnly)
   const stickers = useAppSelector(state => state.kanban.stickers)
+  const activityItems = useAppSelector(state => state.kanban.activityItems)
   const members = useAppSelector(state => state.kanban.members)
   const admins = useAppSelector(state => state.kanban.admins)
   const isStarred = useAppSelector(state => state.kanban.isStarred)
@@ -127,6 +157,9 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const canManageBoard = useAppSelector(state => state.kanban.canManageBoard)
   const loading = useAppSelector(state => state.kanban.loading)
   const error = useAppSelector(state => state.kanban.error)
+  const openCardId = useAppSelector(state => state.cardDetail.card?.id ?? null)
+  const openCardHasVoted = useAppSelector(state => state.cardDetail.card?.hasVoted ?? false)
+  const openCardIsWatched = useAppSelector(state => state.cardDetail.card?.isWatched ?? false)
 
   const effectivePublicRoute = isPublicRoute || Boolean(shareToken)
   const boardScopeId = board?.id ?? boardId ?? shareToken ?? 'public'
@@ -161,6 +194,19 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
 
   const [inboxDraft, setInboxDraft] = useState('')
   const [inboxNotes, setInboxNotes] = useState<QuickInboxNote[]>([])
+
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null)
+  const [quickEditCardId, setQuickEditCardId] = useState<string | null>(null)
+  const [quickEditFocus, setQuickEditFocus] = useState<QuickEditFocusTarget>('root')
+  const [modalInitialAddTab, setModalInitialAddTab] = useState<CardAddPopoverTab | null>(null)
+  const [modalAddTabSignal, setModalAddTabSignal] = useState(0)
+  const [modalFocusTitleSignal, setModalFocusTitleSignal] = useState(0)
+  const [addCardSignal, setAddCardSignal] = useState(0)
+  const [undoStack, setUndoStack] = useState<UndoStackEntry[]>([])
+  const [redoStack, setRedoStack] = useState<UndoStackEntry[]>([])
+  const [lastRepeatableAction, setLastRepeatableAction] = useState<RepeatableCardAction | null>(
+    null
+  )
 
   const dragResizeRef = useRef<PaneResizeDragState | null>(null)
   const resizeCleanupRef = useRef<(() => void) | null>(null)
@@ -201,30 +247,6 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     }
   }, [board, effectivePublicRoute, user?.id])
 
-  // Atajo L para abrir/cerrar el menú lateral del tablero
-  useEffect(() => {
-    if (effectivePublicRoute || user?.keyboardShortcutsEnabled === false) {
-      return
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        return
-      }
-      if (isEditableElement(event.target)) {
-        return
-      }
-      if (event.key === 'l' || event.key === 'L') {
-        event.preventDefault()
-        setMenuSection('root')
-        setMenuOpen(prev => !prev)
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [effectivePublicRoute, user?.keyboardShortcutsEnabled])
-
   const handleUndoActivity = useCallback(
     async (activityId: string) => {
       const result = await dispatch(undoKanbanActivity(activityId))
@@ -258,6 +280,533 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     },
     [handleUndoActivity, t]
   )
+
+  const findBoardCardById = useCallback(
+    (targetId: string | null): BoardFullCardItem | null => {
+      if (!targetId) {
+        return null
+      }
+      for (const list of lists) {
+        const match = list.cards.find(card => card.id === targetId)
+        if (match) {
+          return match
+        }
+      }
+      return null
+    },
+    [lists]
+  )
+
+  const focusedCardIdRef = useRef<string | null>(focusedCardId)
+  focusedCardIdRef.current = focusedCardId
+  const findBoardCardByIdRef = useRef(findBoardCardById)
+  findBoardCardByIdRef.current = findBoardCardById
+
+  const firstActiveIndex = useMemo(
+    () => lists.findIndex(item => !collapsedListIds.includes(item.id)),
+    [collapsedListIds, lists]
+  )
+
+  const focusedListId = useMemo(() => {
+    if (!focusedCardId) {
+      return null
+    }
+    for (const list of lists) {
+      if (list.cards.some(card => card.id === focusedCardId)) {
+        return list.id
+      }
+    }
+    return null
+  }, [focusedCardId, lists])
+
+  const handleOpenCardUrl = useCallback(
+    (targetCardId: string) => {
+      if (effectivePublicRoute && shareToken) {
+        navigate(`/boards/public/${shareToken}/cards/${targetCardId}`)
+        return
+      }
+      const resolvedBoardId = board?.id ?? boardId
+      if (resolvedBoardId) {
+        navigate(`/boards/${resolvedBoardId}/cards/${targetCardId}`)
+      }
+    },
+    [board?.id, boardId, effectivePublicRoute, navigate, shareToken]
+  )
+
+  const handleSelectCard = useCallback(
+    (card: BoardFullCardItem) => {
+      setFocusedCardId(card.id)
+      setModalInitialAddTab(null)
+      handleOpenCardUrl(card.id)
+    },
+    [handleOpenCardUrl]
+  )
+
+  const handleCloseCardModal = useCallback(() => {
+    setModalInitialAddTab(null)
+    if (effectivePublicRoute && shareToken) {
+      navigate(`/boards/public/${shareToken}`)
+      return
+    }
+    const resolvedBoardId = board?.id ?? boardId
+    if (resolvedBoardId) {
+      navigate(`/boards/${resolvedBoardId}`)
+    }
+  }, [board?.id, boardId, effectivePublicRoute, navigate, shareToken])
+
+  const handleRecordUndo = useCallback(
+    (entry: UndoStackEntry) => {
+      setUndoStack(prev => [entry, ...prev].slice(0, 25))
+      setRedoStack([])
+      if (entry.activityId) {
+        showUndoToast(entry.activityId, entry.label)
+      }
+    },
+    [showUndoToast]
+  )
+
+  const handleRecordRepeatable = useCallback((action: RepeatableCardAction) => {
+    setLastRepeatableAction(action)
+  }, [])
+
+  const handleUndoLatest = useCallback(async () => {
+    const entry = undoStack[0]
+    if (!entry) {
+      return
+    }
+    if (entry.activityId) {
+      const result = await dispatch(undoKanbanActivity(entry.activityId))
+      if (undoKanbanActivity.fulfilled.match(result)) {
+        setUndoStack(prev => prev.slice(1))
+        setRedoStack(prev => [entry, ...prev].slice(0, 25))
+        toast.success(t('kanban.undo.success'))
+        if (board?.id) {
+          void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
+        }
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (entry.type === 'toggle_card_done' && entry.cardId && entry.previousIsDone !== undefined) {
+      const result = await dispatch(
+        updateCardDetail({
+          cardId: entry.cardId,
+          isDone: entry.previousIsDone
+        })
+      )
+      if (updateCardDetail.fulfilled.match(result)) {
+        setUndoStack(prev => prev.slice(1))
+        setRedoStack(prev => [entry, ...prev].slice(0, 25))
+        toast.success(t('kanban.undo.success'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    }
+  }, [board?.id, dispatch, t, undoStack])
+
+  const handleRedoLatest = useCallback(async () => {
+    const entry = redoStack[0]
+    if (!entry) {
+      return
+    }
+
+    if (entry.type === 'toggle_card_done' && entry.cardId && entry.nextIsDone !== undefined) {
+      const result = await dispatch(
+        updateCardDetail({
+          cardId: entry.cardId,
+          isDone: entry.nextIsDone
+        })
+      )
+      if (updateCardDetail.fulfilled.match(result)) {
+        setRedoStack(prev => prev.slice(1))
+        setUndoStack(prev => [entry, ...prev].slice(0, 25))
+        toast.success(t('card.redo.success'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (entry.type === 'archive_card' && entry.cardId) {
+      const result = await dispatch(archiveKanbanCard(entry.cardId))
+      if (archiveKanbanCard.fulfilled.match(result)) {
+        setRedoStack(prev => prev.slice(1))
+        setUndoStack(prev =>
+          [{ ...entry, activityId: result.payload.activityId }, ...prev].slice(0, 25)
+        )
+        toast.success(t('card.redo.success'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (entry.type === 'move_card' && entry.cardId && entry.targetListId) {
+      const targetList = lists.find(list => list.id === entry.targetListId)
+      const currentCard = findBoardCardById(entry.cardId)
+      const result = await dispatch(
+        moveKanbanCard({
+          cardId: entry.cardId,
+          sourceListId: currentCard?.listId ?? entry.previousListId ?? entry.targetListId,
+          targetListId: entry.targetListId,
+          targetIndex: targetList?.cards.length ?? 0,
+          position:
+            entry.targetPosition ??
+            (targetList?.cards[targetList.cards.length - 1]?.position ?? 0) + 1000
+        })
+      )
+      if (moveKanbanCard.fulfilled.match(result)) {
+        setRedoStack(prev => prev.slice(1))
+        setUndoStack(prev =>
+          [{ ...entry, activityId: result.payload.activityId }, ...prev].slice(0, 25)
+        )
+        toast.success(t('card.redo.success'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    }
+  }, [dispatch, findBoardCardById, lists, redoStack, t])
+
+  const handleToggleCardDoneFront = useCallback(
+    (card: BoardFullCardItem) => {
+      const previousIsDone = card.isDone
+      const nextIsDone = !card.isDone
+      void dispatch(
+        updateCardDetail({
+          cardId: card.id,
+          isDone: nextIsDone,
+          expectedVersion: card.version
+        })
+      ).then(result => {
+        if (updateCardDetail.fulfilled.match(result)) {
+          handleRecordUndo({
+            id: `done-${card.id}-${Date.now()}`,
+            type: 'toggle_card_done',
+            cardId: card.id,
+            previousIsDone,
+            nextIsDone,
+            label: nextIsDone ? t('card.done.markedToast') : t('card.done.unmarkedToast')
+          })
+          handleRecordRepeatable({
+            type: 'toggle_done',
+            isDone: nextIsDone,
+            description: nextIsDone ? t('card.repeat.markDone') : t('card.repeat.unmarkDone')
+          })
+        } else {
+          toast.error(result.payload?.message ?? t('errors.generic'))
+        }
+      })
+    },
+    [dispatch, handleRecordRepeatable, handleRecordUndo, t]
+  )
+
+  const handleRepeatLastAction = useCallback(async () => {
+    if (!lastRepeatableAction) {
+      return
+    }
+    const targetCardId = cardId ?? focusedCardIdRef.current
+    const targetCard = findBoardCardByIdRef.current(targetCardId)
+    if (!targetCard) {
+      toast.info(t('card.repeat.selectCardHint'))
+      return
+    }
+
+    if (lastRepeatableAction.type === 'assign_label' && lastRepeatableAction.labelId) {
+      const labelObj = labels.find(item => item.id === lastRepeatableAction.labelId)
+      const isAlreadyAssigned = targetCard.labelIds.includes(lastRepeatableAction.labelId)
+      if (isAlreadyAssigned) {
+        toast.info(t('card.repeat.alreadyApplied'))
+        return
+      }
+      const result = await dispatch(
+        toggleCardLabel({
+          cardId: targetCard.id,
+          labelId: lastRepeatableAction.labelId,
+          assigned: false,
+          label: labelObj
+        })
+      )
+      if (toggleCardLabel.fulfilled.match(result)) {
+        toast.success(t('card.repeat.applied'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (lastRepeatableAction.type === 'assign_member' && lastRepeatableAction.memberUserId) {
+      const isAlreadyMember = targetCard.members.some(
+        m => m.userId === lastRepeatableAction.memberUserId
+      )
+      if (isAlreadyMember) {
+        toast.info(t('card.repeat.alreadyApplied'))
+        return
+      }
+      const result = await dispatch(
+        toggleCardMember({
+          cardId: targetCard.id,
+          memberUserId: lastRepeatableAction.memberUserId,
+          assigned: false
+        })
+      )
+      if (toggleCardMember.fulfilled.match(result)) {
+        toast.success(t('card.repeat.applied'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (lastRepeatableAction.type === 'move_card' && lastRepeatableAction.targetListId) {
+      const targetList = lists.find(item => item.id === lastRepeatableAction.targetListId)
+      if (!targetList || targetList.id === targetCard.listId) {
+        toast.info(t('card.repeat.alreadyApplied'))
+        return
+      }
+      const nextPos = (targetList.cards[targetList.cards.length - 1]?.position ?? 0) + 1000
+      const result = await dispatch(
+        moveKanbanCard({
+          cardId: targetCard.id,
+          sourceListId: targetCard.listId,
+          targetListId: targetList.id,
+          targetIndex: targetList.cards.length,
+          position: nextPos
+        })
+      )
+      if (moveKanbanCard.fulfilled.match(result)) {
+        handleRecordUndo({
+          id: `move-${targetCard.id}-${Date.now()}`,
+          activityId: result.payload.activityId,
+          type: 'move_card',
+          cardId: targetCard.id,
+          previousListId: targetCard.listId,
+          previousPosition: targetCard.position,
+          targetListId: targetList.id,
+          targetPosition: nextPos,
+          label: t('kanban.undo.cardMoved')
+        })
+        toast.success(t('card.repeat.applied'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (lastRepeatableAction.type === 'toggle_done' && lastRepeatableAction.isDone !== undefined) {
+      const result = await dispatch(
+        updateCardDetail({
+          cardId: targetCard.id,
+          isDone: lastRepeatableAction.isDone,
+          expectedVersion: targetCard.version
+        })
+      )
+      if (updateCardDetail.fulfilled.match(result)) {
+        handleRecordUndo({
+          id: `done-${targetCard.id}-${Date.now()}`,
+          type: 'toggle_card_done',
+          cardId: targetCard.id,
+          previousIsDone: targetCard.isDone,
+          nextIsDone: lastRepeatableAction.isDone,
+          label: lastRepeatableAction.isDone
+            ? t('card.done.markedToast')
+            : t('card.done.unmarkedToast')
+        })
+        toast.success(t('card.repeat.applied'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    }
+  }, [cardId, dispatch, handleRecordUndo, labels, lastRepeatableAction, lists, t])
+
+  const handleOpenQuickEdit = useCallback(
+    (card: BoardFullCardItem, focus: QuickEditFocusTarget = 'root') => {
+      setFocusedCardId(card.id)
+      setQuickEditFocus(focus)
+      setQuickEditCardId(card.id)
+    },
+    []
+  )
+
+  const handleCloseQuickEdit = useCallback(() => {
+    setQuickEditCardId(null)
+  }, [])
+
+  // Atajos de teclado del tablero y tarjeta respetando preferencias del usuario
+  useEffect(() => {
+    if (effectivePublicRoute || user?.keyboardShortcutsEnabled === false) {
+      return
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return
+      }
+      if (isEditableElement(event.target)) {
+        return
+      }
+
+      const key = event.key.toLowerCase()
+      const activeTargetId = cardId ?? focusedCardIdRef.current
+      const activeCard = findBoardCardByIdRef.current(activeTargetId)
+      const boardWritable = canWrite && !readOnly && !board?.isClosed
+
+      if (key === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) {
+          void handleRedoLatest()
+        } else {
+          void handleUndoLatest()
+        }
+        return
+      }
+
+      if (key === 'r' && lastRepeatableAction) {
+        event.preventDefault()
+        void handleRepeatLastAction()
+        return
+      }
+
+      if (key === 'n' && !cardId && !quickEditCardId && boardWritable) {
+        event.preventDefault()
+        setAddCardSignal(prev => prev + 1)
+        return
+      }
+
+      if (key === 'e' && !cardId && activeCard && boardWritable) {
+        event.preventDefault()
+        handleOpenQuickEdit(activeCard, 'root')
+        return
+      }
+
+      if (
+        key === 'enter' &&
+        !cardId &&
+        !quickEditCardId &&
+        activeCard &&
+        !(event.target instanceof HTMLElement && event.target.closest('button, a, [role="button"]'))
+      ) {
+        event.preventDefault()
+        handleSelectCard(activeCard)
+        return
+      }
+
+      if (key === 't' && activeCard && boardWritable) {
+        event.preventDefault()
+        if (cardId) {
+          setModalFocusTitleSignal(prev => prev + 1)
+        } else {
+          handleOpenQuickEdit(activeCard, 'title')
+        }
+        return
+      }
+
+      if (key === 'l') {
+        event.preventDefault()
+        if (cardId && boardWritable) {
+          setModalInitialAddTab('labels')
+          setModalAddTabSignal(prev => prev + 1)
+        } else if (activeCard && boardWritable) {
+          handleOpenQuickEdit(activeCard, 'labels')
+        } else {
+          setMenuSection('root')
+          setMenuOpen(prev => !prev)
+        }
+        return
+      }
+
+      if (key === 'd' && activeCard && boardWritable) {
+        event.preventDefault()
+        if (cardId) {
+          setModalInitialAddTab('dates')
+          setModalAddTabSignal(prev => prev + 1)
+        } else {
+          handleOpenQuickEdit(activeCard, 'dates')
+        }
+        return
+      }
+
+      if (key === 'v' && activeCard) {
+        event.preventDefault()
+        if (cardId && boardWritable) {
+          setModalInitialAddTab('attachments')
+          setModalAddTabSignal(prev => prev + 1)
+        } else {
+          const currentlyVoted = openCardId === activeCard.id ? openCardHasVoted : false
+          void dispatch(toggleCardVote({ cardId: activeCard.id, hasVoted: currentlyVoted }))
+        }
+        return
+      }
+
+      if (key === 'c' && activeCard && boardWritable) {
+        event.preventDefault()
+        void dispatch(archiveKanbanCard(activeCard.id)).then(result => {
+          if (archiveKanbanCard.fulfilled.match(result)) {
+            if (cardId === activeCard.id) {
+              dispatch(applyCardSummaryPatch(result.payload.card))
+            }
+            handleRecordUndo({
+              id: `archive-${activeCard.id}-${Date.now()}`,
+              activityId: result.payload.activityId,
+              type: 'archive_card',
+              cardId: activeCard.id,
+              label: t('kanban.undo.cardArchived')
+            })
+          }
+        })
+        return
+      }
+
+      if (key === 's' && activeCard) {
+        event.preventDefault()
+        const currentlyWatched = openCardId === activeCard.id ? openCardIsWatched : false
+        void dispatch(toggleCardWatch({ cardId: activeCard.id, isWatched: currentlyWatched })).then(
+          result => {
+            if (toggleCardWatch.fulfilled.match(result)) {
+              toast.info(
+                result.payload.isWatched ? t('card.watch.enabled') : t('card.watch.disabled')
+              )
+            }
+          }
+        )
+        return
+      }
+
+      if (event.key === '-' && activeCard && boardWritable) {
+        event.preventDefault()
+        setModalInitialAddTab('checklist')
+        setModalAddTabSignal(prev => prev + 1)
+        if (!cardId) {
+          handleOpenCardUrl(activeCard.id)
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [
+    board?.isClosed,
+    canWrite,
+    cardId,
+    dispatch,
+    effectivePublicRoute,
+    handleOpenCardUrl,
+    handleOpenQuickEdit,
+    handleRecordUndo,
+    handleRedoLatest,
+    handleRepeatLastAction,
+    handleSelectCard,
+    handleUndoLatest,
+    lastRepeatableAction,
+    openCardHasVoted,
+    openCardId,
+    openCardIsWatched,
+    quickEditCardId,
+    readOnly,
+    t,
+    user?.keyboardShortcutsEnabled
+  ])
 
   const handleRenameBoard = useCallback(
     async (nextTitle: string) => {
@@ -528,7 +1077,21 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         })
       )
       if (moveKanbanCard.fulfilled.match(result)) {
-        showUndoToast(result.payload.activityId, t('kanban.undo.cardMoved'))
+        handleRecordUndo({
+          id: `move-${cardId}-${Date.now()}`,
+          activityId: result.payload.activityId,
+          type: 'move_card',
+          cardId,
+          previousListId: sourceListId,
+          targetListId,
+          targetPosition: dropTarget.position,
+          label: t('kanban.undo.cardMoved')
+        })
+        handleRecordRepeatable({
+          type: 'move_card',
+          targetListId,
+          description: t('card.repeat.moveCard', { list: targetList.title })
+        })
       } else {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
@@ -781,6 +1344,46 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           </div>
         )}
 
+        {!effectivePublicRoute &&
+          (undoStack.length > 0 || redoStack.length > 0 || lastRepeatableAction) && (
+            <div
+              className="tk-board-shortcuts-bar"
+              role="region"
+              aria-label={t('card.shortcuts.barAria')}
+            >
+              {undoStack.length > 0 && (
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<FiRotateCcw />}
+                  onClick={() => void handleUndoLatest()}
+                >
+                  {t('card.shortcuts.undoBtn')}
+                </Btn>
+              )}
+              {redoStack.length > 0 && (
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<FiRotateCw />}
+                  onClick={() => void handleRedoLatest()}
+                >
+                  {t('card.shortcuts.redoBtn')}
+                </Btn>
+              )}
+              {lastRepeatableAction && (
+                <Btn
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<FiRepeat />}
+                  onClick={() => void handleRepeatLastAction()}
+                >
+                  {t('card.shortcuts.repeatBtn', { action: lastRepeatableAction.description })}
+                </Btn>
+              )}
+            </div>
+          )}
+
         <div className="tk-board-stage">
           {panels.pinnedSwitcher && !effectivePublicRoute && (
             <PinnedBoardSwitcher
@@ -982,7 +1585,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
                 >
                   <SortableContext items={listIds} strategy={horizontalListSortingStrategy}>
                     <div className="tk-kanban-canvas">
-                      {lists.map(list => (
+                      {lists.map((list, listIndex) => (
                         <KanbanListColumn
                           key={list.id}
                           list={list}
@@ -1000,11 +1603,18 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
                           isCollapsed={collapsedListIds.includes(list.id)}
                           isPinned={pinnedListIds.includes(list.id)}
                           canWrite={effectiveCanWrite}
+                          focusedCardId={list.id === focusedListId ? focusedCardId : null}
+                          reduceMotion={reduceMotion}
+                          openAddCardSignal={listIndex === firstActiveIndex ? addCardSignal : 0}
                           onToggleCollapse={handleToggleCollapseList}
                           onTogglePin={handleTogglePinList}
                           onOpenAutomation={handleOpenAutomation}
                           onRequestUpgrade={handleRequestUpgrade}
                           onArchivedWithUndo={showUndoToast}
+                          onSelectCard={handleSelectCard}
+                          onFocusCard={setFocusedCardId}
+                          onQuickEditCard={handleOpenQuickEdit}
+                          onToggleCardDone={handleToggleCardDoneFront}
                         />
                       ))}
 
@@ -1191,6 +1801,66 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           />
         </>
       )}
+
+      {quickEditCardId && findBoardCardById(quickEditCardId) && (
+        <QuickCardActionsPopover
+          card={findBoardCardById(quickEditCardId) as BoardFullCardItem}
+          boardLabels={labels}
+          boardMembers={members}
+          lists={lists}
+          canWrite={effectiveCanWrite}
+          initialFocus={quickEditFocus}
+          onClose={handleCloseQuickEdit}
+          onOpenFullCard={handleSelectCard}
+          onCardArchived={(archivedCard, activityId) => {
+            handleRecordUndo({
+              id: `archive-${archivedCard.id}-${Date.now()}`,
+              activityId,
+              type: 'archive_card',
+              cardId: archivedCard.id,
+              label: t('kanban.undo.cardArchived')
+            })
+          }}
+          onCardMoved={(movedCard, targetListId, activityId) => {
+            handleRecordUndo({
+              id: `move-${movedCard.id}-${Date.now()}`,
+              activityId,
+              type: 'move_card',
+              cardId: movedCard.id,
+              previousListId: movedCard.listId,
+              previousPosition: movedCard.position,
+              targetListId,
+              label: t('kanban.undo.cardMoved')
+            })
+          }}
+          onRecordRepeatable={handleRecordRepeatable}
+        />
+      )}
+
+      <CardDetailModal
+        open={Boolean(cardId)}
+        cardId={cardId ?? null}
+        boardId={board.id}
+        isPublicRoute={effectivePublicRoute}
+        lists={lists}
+        boardLabels={labels}
+        boardMembers={members}
+        customFields={customFields}
+        stickers={stickers}
+        activityItems={activityItems}
+        workspaces={workspaces}
+        workspaceId={workspace.id}
+        workspacePlanTier={workspace.planTier}
+        initialAddTab={modalInitialAddTab}
+        addTabSignal={modalAddTabSignal}
+        focusTitleSignal={modalFocusTitleSignal}
+        onClose={handleCloseCardModal}
+        onOpenAutomation={handleOpenAutomation}
+        onRequestUpgrade={handleRequestUpgrade}
+        onRecordUndo={handleRecordUndo}
+        onRecordRepeatable={handleRecordRepeatable}
+        onNavigateToCard={handleOpenCardUrl}
+      />
 
       <Modal
         open={Boolean(upgradeNotice)}

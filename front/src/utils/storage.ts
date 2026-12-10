@@ -1,3 +1,4 @@
+import type { StoredCardDraftsMap } from '@/types/cardDetail'
 import type {
   BoardListPrefKey,
   BoardPanelPreferences,
@@ -34,6 +35,8 @@ const defaultBoardPanelPreferences: BoardPanelPreferences = {
 }
 
 const validPaneSteps: PaneWidthStep[] = [20, 24, 28, 32, 36, 40, 44]
+const maxCardDraftEntries = 25
+const maxCardDraftLength = 50000
 
 const isAllowedUiKey = (key: string): key is LocalStorageUiKey => {
   return allowedUiKeys.includes(key as LocalStorageUiKey)
@@ -190,4 +193,110 @@ export const writeBoardPanelsPref = (
   }
   writeUiStorage('boardPanels', nextPayload)
   return prefs
+}
+
+const resolveDraftOrder = (byCard: Record<string, string>, storedOrder?: string[]): string[] => {
+  const validKeys = Object.keys(byCard)
+  if (!Array.isArray(storedOrder)) {
+    return validKeys
+  }
+  const seen = new Set<string>()
+  const ordered: string[] = []
+  for (const id of storedOrder) {
+    if (id in byCard && !seen.has(id)) {
+      seen.add(id)
+      ordered.push(id)
+    }
+  }
+  for (const id of validKeys) {
+    if (!seen.has(id)) {
+      ordered.push(id)
+    }
+  }
+  return ordered
+}
+
+export const readCardDescriptionDraft = (
+  userId: string | null | undefined,
+  cardId: string
+): string | null => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredCardDraftsMap | null>('drafts', null)
+  if (!stored || stored.userId !== scopeUser || !stored.byCard) {
+    return null
+  }
+  const entry = stored.byCard[cardId]
+  if (typeof entry !== 'string') {
+    return null
+  }
+  const currentOrder = resolveDraftOrder(stored.byCard, stored.order)
+  if (currentOrder[currentOrder.length - 1] !== cardId) {
+    const nextOrder = [...currentOrder.filter(id => id !== cardId), cardId]
+    writeUiStorage('drafts', {
+      userId: scopeUser,
+      byCard: stored.byCard,
+      order: nextOrder
+    })
+  }
+  return entry
+}
+
+export const writeCardDescriptionDraft = (
+  userId: string | null | undefined,
+  cardId: string,
+  content: string,
+  persistedDescription?: string | null
+): void => {
+  const normalized = content.slice(0, maxCardDraftLength)
+  const persisted = persistedDescription !== undefined ? (persistedDescription ?? '') : null
+  if (normalized.trim().length === 0 || (persisted !== null && normalized === persisted)) {
+    clearCardDescriptionDraft(userId, cardId)
+    return
+  }
+
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredCardDraftsMap | null>('drafts', null)
+  const currentByCard = stored && stored.userId === scopeUser && stored.byCard ? stored.byCard : {}
+  const currentOrder = resolveDraftOrder(
+    currentByCard,
+    stored && stored.userId === scopeUser ? stored.order : undefined
+  )
+  const nextOrder = [...currentOrder.filter(id => id !== cardId), cardId]
+  const nextByCard: Record<string, string> = {
+    ...currentByCard,
+    [cardId]: normalized
+  }
+
+  while (nextOrder.length > maxCardDraftEntries) {
+    const evictedId = nextOrder.shift()
+    if (evictedId) {
+      delete nextByCard[evictedId]
+    }
+  }
+
+  const nextPayload: StoredCardDraftsMap = {
+    userId: scopeUser,
+    byCard: nextByCard,
+    order: nextOrder
+  }
+  writeUiStorage('drafts', nextPayload)
+}
+
+export const clearCardDescriptionDraft = (
+  userId: string | null | undefined,
+  cardId: string
+): void => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredCardDraftsMap | null>('drafts', null)
+  if (!stored || stored.userId !== scopeUser || !stored.byCard || !(cardId in stored.byCard)) {
+    return
+  }
+  const nextByCard: Record<string, string> = { ...stored.byCard }
+  delete nextByCard[cardId]
+  const nextOrder = resolveDraftOrder(nextByCard, stored.order).filter(id => id !== cardId)
+  writeUiStorage('drafts', {
+    userId: scopeUser,
+    byCard: nextByCard,
+    order: nextOrder
+  })
 }

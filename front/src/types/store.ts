@@ -1,5 +1,6 @@
 import type { createAppStore } from '@/store/store'
 import type { ApiErrorPayload, AuthSliceState } from '@/types/auth'
+import type { CardDetailSliceState } from '@/types/cardDetail'
 import type { KanbanSliceState } from '@/types/kanban'
 import type { WorkspaceSliceState } from '@/types/workspace'
 
@@ -31,6 +32,16 @@ export interface KanbanThunkConfig {
     auth: AuthSliceState
     workspaces: WorkspaceSliceState
     kanban: KanbanSliceState
+  }
+  rejectValue: ApiErrorPayload
+}
+
+export interface CardDetailThunkConfig {
+  state: {
+    auth: AuthSliceState
+    workspaces: WorkspaceSliceState
+    kanban: KanbanSliceState
+    cardDetail: CardDetailSliceState
   }
   rejectValue: ApiErrorPayload
 }

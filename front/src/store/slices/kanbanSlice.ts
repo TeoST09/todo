@@ -1,5 +1,21 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { forceSignOut, logoutUser } from '@/store/slices/authSlice'
+import {
+  applyCardSticker,
+  copyCardDetail,
+  createCardComment,
+  fetchCardDetail,
+  removeCardSticker,
+  toggleCardLabel,
+  toggleCardMember,
+  toggleCardTemplate,
+  toggleCardVote,
+  updateCardAttachmentCover,
+  updateCardDetail,
+  uploadCardAttachment,
+  uploadCustomSticker,
+  upsertCardCustomFieldValue
+} from '@/store/slices/cardDetailSlice'
 import type { ApiSuccessEnvelope } from '@/types/auth'
 import type {
   AddBoardMemberPayload,
@@ -57,6 +73,7 @@ import type {
   SortListCardsPayload,
   SortListCardsResult,
   StickersApiData,
+  SyncKanbanCardCountersPayload,
   ToggleBoardMutePayload,
   ToggleBoardWatchPayload,
   ToggleListWatchPayload,
@@ -429,6 +446,7 @@ export const moveKanbanCard = createAsyncThunk<MoveCardResult, MoveCardPayload, 
         `/cards/${payload.cardId}/move`,
         {
           targetListId: payload.targetListId,
+          targetBoardId: payload.targetBoardId,
           position: payload.position
         }
       )
@@ -867,6 +885,26 @@ const kanbanSlice = createSlice({
     },
     setKanbanUndo: (state, action: PayloadAction<PendingUndoAction | null>) => {
       state.lastUndo = action.payload
+    },
+    syncKanbanCardCounters: (state, action: PayloadAction<SyncKanbanCardCountersPayload>) => {
+      const next = action.payload.counters
+      for (const list of state.lists) {
+        for (const card of list.cards) {
+          if (card.id === action.payload.cardId) {
+            const current = card.counters
+            if (
+              current.commentsCount === next.commentsCount &&
+              current.attachmentsCount === next.attachmentsCount &&
+              current.votesCount === next.votesCount &&
+              current.checklistItemsTotal === next.checklistItemsTotal &&
+              current.checklistItemsCompleted === next.checklistItemsCompleted
+            ) {
+              continue
+            }
+            card.counters = next
+          }
+        }
+      }
     }
   },
   extraReducers: builder => {
@@ -1134,7 +1172,12 @@ const kanbanSlice = createSlice({
       })
       .addCase(moveKanbanCard.fulfilled, (state, action) => {
         const serverCard = action.payload.card
+        const movedToOtherBoard = Boolean(state.board && serverCard.boardId !== state.board.id)
         for (const list of state.lists) {
+          if (movedToOtherBoard) {
+            list.cards = list.cards.filter(card => card.id !== serverCard.id)
+            continue
+          }
           const match = list.cards.find(card => card.id === serverCard.id)
           if (match) {
             match.listId = serverCard.listId
@@ -1388,6 +1431,216 @@ const kanbanSlice = createSlice({
         state.stickers = action.payload.stickers
       })
 
+      .addCase(uploadCustomSticker.fulfilled, (state, action) => {
+        const exists = state.stickers.some(item => item.id === action.payload.sticker.id)
+        if (!exists) {
+          state.stickers.unshift(action.payload.sticker)
+        }
+      })
+
+      .addCase(fetchCardDetail.fulfilled, (state, action) => {
+        const detail = action.payload
+        const checklistTotal = detail.checklists.reduce((sum, cl) => sum + cl.items.length, 0)
+        const checklistDone = detail.checklists.reduce(
+          (sum, cl) => sum + cl.items.filter(item => item.isCompleted).length,
+          0
+        )
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id !== detail.id) {
+              continue
+            }
+            Object.assign(card, {
+              title: detail.title,
+              description: detail.description,
+              cardType: detail.cardType,
+              linkUrl: detail.linkUrl,
+              isSeparator: detail.isSeparator,
+              isDone: detail.isDone,
+              doneAt: detail.doneAt,
+              startDate: detail.startDate,
+              dueDate: detail.dueDate,
+              dueReminderMinutes: detail.dueReminderMinutes,
+              coverType: detail.coverType,
+              coverValue: detail.coverValue,
+              coverSize: detail.coverSize,
+              locationName: detail.locationName,
+              locationLat: detail.locationLat,
+              locationLng: detail.locationLng,
+              isArchived: detail.isArchived,
+              archivedAt: detail.archivedAt,
+              version: detail.version,
+              updatedAt: detail.updatedAt,
+              labelIds: detail.labels.map(label => label.id),
+              members: detail.members,
+              stickers: detail.stickers,
+              customFieldValues: detail.customFieldValues,
+              counters: {
+                commentsCount: detail.comments.length,
+                attachmentsCount: detail.attachments.length,
+                votesCount: detail.votesCount,
+                checklistItemsTotal: checklistTotal,
+                checklistItemsCompleted: checklistDone
+              }
+            })
+          }
+        }
+      })
+
+      .addCase(updateCardDetail.fulfilled, (state, action) => {
+        const updated = action.payload
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === updated.id) {
+              Object.assign(card, updated)
+            }
+          }
+        }
+      })
+
+      .addCase(toggleCardTemplate.fulfilled, (state, action) => {
+        const updated = action.payload
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === updated.id) {
+              card.cardType = updated.cardType
+              card.version = updated.version
+              card.updatedAt = updated.updatedAt
+            }
+          }
+        }
+      })
+
+      .addCase(toggleCardLabel.fulfilled, (state, action) => {
+        const { cardId, labelId, assigned } = action.payload
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id !== cardId) {
+              continue
+            }
+            if (assigned) {
+              if (!card.labelIds.includes(labelId)) {
+                card.labelIds.push(labelId)
+              }
+            } else {
+              card.labelIds = card.labelIds.filter(id => id !== labelId)
+            }
+          }
+        }
+      })
+
+      .addCase(toggleCardMember.fulfilled, (state, action) => {
+        const { cardId, memberUserId, assigned, member } = action.payload
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id !== cardId) {
+              continue
+            }
+            if (assigned && member) {
+              if (!card.members.some(entry => entry.userId === memberUserId)) {
+                card.members.push(member)
+              }
+            } else {
+              card.members = card.members.filter(entry => entry.userId !== memberUserId)
+            }
+          }
+        }
+      })
+
+      .addCase(toggleCardVote.fulfilled, (state, action) => {
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === action.payload.cardId) {
+              card.counters.votesCount = action.payload.votesCount
+            }
+          }
+        }
+      })
+
+      .addCase(copyCardDetail.fulfilled, (state, action) => {
+        const copied = action.payload.card
+        const targetList = state.lists.find(list => list.id === copied.listId)
+        if (targetList && !targetList.cards.some(card => card.id === copied.id)) {
+          targetList.cards.push(toFullCardFromSummary(copied))
+          targetList.cards.sort((left, right) => left.position - right.position)
+        }
+      })
+
+      .addCase(uploadCardAttachment.fulfilled, (state, action) => {
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === action.payload.attachment.cardId) {
+              card.counters.attachmentsCount += 1
+            }
+          }
+        }
+      })
+
+      .addCase(updateCardAttachmentCover.fulfilled, (state, action) => {
+        const att = action.payload.attachment
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === att.cardId) {
+              if (att.isCover) {
+                card.coverType = 'attachment'
+                card.coverValue = att.downloadUrl
+              } else if (card.coverType === 'attachment') {
+                card.coverType = 'none'
+                card.coverValue = null
+              }
+            }
+          }
+        }
+      })
+
+      .addCase(createCardComment.fulfilled, (state, action) => {
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === action.payload.comment.cardId) {
+              card.counters.commentsCount += 1
+            }
+          }
+        }
+      })
+
+      .addCase(upsertCardCustomFieldValue.fulfilled, (state, action) => {
+        const updatedVal = action.payload.value
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id !== updatedVal.cardId) {
+              continue
+            }
+            const idx = card.customFieldValues.findIndex(v => v.fieldId === updatedVal.fieldId)
+            if (idx === -1) {
+              card.customFieldValues.push(updatedVal)
+            } else {
+              card.customFieldValues[idx] = updatedVal
+            }
+          }
+        }
+      })
+
+      .addCase(applyCardSticker.fulfilled, (state, action) => {
+        const applied = action.payload.sticker
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === applied.cardId) {
+              card.stickers.push(applied)
+            }
+          }
+        }
+      })
+
+      .addCase(removeCardSticker.fulfilled, (state, action) => {
+        for (const list of state.lists) {
+          for (const card of list.cards) {
+            if (card.id === action.payload.cardId) {
+              card.stickers = card.stickers.filter(s => s.id !== action.payload.cardStickerId)
+            }
+          }
+        }
+      })
+
       .addCase(undoKanbanActivity.fulfilled, state => {
         state.lastUndo = null
       })
@@ -1397,6 +1650,7 @@ const kanbanSlice = createSlice({
   }
 })
 
-export const { clearKanbanState, clearKanbanUndo, setKanbanUndo } = kanbanSlice.actions
+export const { clearKanbanState, clearKanbanUndo, setKanbanUndo, syncKanbanCardCounters } =
+  kanbanSlice.actions
 
 export const kanbanReducer = kanbanSlice.reducer
