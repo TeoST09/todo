@@ -20,6 +20,7 @@ export type LocalStorageUiKey =
   | 'pinnedLists'
   | 'activeView'
   | 'boardFilters'
+  | 'boardPanels'
   | 'recentBoards'
   | 'drafts'
 

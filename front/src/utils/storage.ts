@@ -1,3 +1,10 @@
+import type {
+  BoardListPrefKey,
+  BoardPanelPreferences,
+  PaneWidthStep,
+  StoredBoardPanelsMap,
+  StoredUserBoardIdMap
+} from '@/types/kanban'
 import type { LocalStorageUiKey } from '@/types/ui'
 
 const storagePrefix = 'tk_ui_'
@@ -12,9 +19,21 @@ const allowedUiKeys: LocalStorageUiKey[] = [
   'pinnedLists',
   'activeView',
   'boardFilters',
+  'boardPanels',
   'recentBoards',
   'drafts'
 ]
+
+const defaultBoardPanelPreferences: BoardPanelPreferences = {
+  showInbox: false,
+  showPlanner: false,
+  showBoard: true,
+  pinnedSwitcher: false,
+  inboxStep: 28,
+  plannerStep: 28
+}
+
+const validPaneSteps: PaneWidthStep[] = [20, 24, 28, 32, 36, 40, 44]
 
 const isAllowedUiKey = (key: string): key is LocalStorageUiKey => {
   return allowedUiKeys.includes(key as LocalStorageUiKey)
@@ -79,3 +98,96 @@ export const clearUserUiStorage = (): void => {
 }
 
 export const listAllowedUiKeys = (): LocalStorageUiKey[] => [...allowedUiKeys]
+
+const resolveUserScopeKey = (userId?: string | null): string => userId ?? 'guest'
+
+export const readBoardListIdsPref = (
+  key: BoardListPrefKey,
+  userId: string | null | undefined,
+  boardId: string
+): string[] => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredUserBoardIdMap | null>(key, null)
+  if (!stored || stored.userId !== scopeUser || !stored.byBoard) {
+    return []
+  }
+  const ids = stored.byBoard[boardId]
+  return Array.isArray(ids) ? ids : []
+}
+
+export const writeBoardListIdsPref = (
+  key: BoardListPrefKey,
+  userId: string | null | undefined,
+  boardId: string,
+  listIds: string[]
+): string[] => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredUserBoardIdMap | null>(key, null)
+  const currentByBoard =
+    stored && stored.userId === scopeUser && stored.byBoard ? stored.byBoard : {}
+  const uniqueIds = Array.from(new Set(listIds))
+  const nextPayload: StoredUserBoardIdMap = {
+    userId: scopeUser,
+    byBoard: {
+      ...currentByBoard,
+      [boardId]: uniqueIds
+    }
+  }
+  writeUiStorage(key, nextPayload)
+  return uniqueIds
+}
+
+const sanitizePaneStep = (value: unknown, fallback: PaneWidthStep): PaneWidthStep => {
+  if (typeof value === 'number' && validPaneSteps.includes(value as PaneWidthStep)) {
+    return value as PaneWidthStep
+  }
+  return fallback
+}
+
+export const getDefaultBoardPanelPreferences = (): BoardPanelPreferences => ({
+  ...defaultBoardPanelPreferences
+})
+
+export const readBoardPanelsPref = (
+  userId: string | null | undefined,
+  boardId: string
+): BoardPanelPreferences => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredBoardPanelsMap | null>('boardPanels', null)
+  if (!stored || stored.userId !== scopeUser || !stored.byBoard || !stored.byBoard[boardId]) {
+    return getDefaultBoardPanelPreferences()
+  }
+  const entry = stored.byBoard[boardId]
+  const showInbox = Boolean(entry.showInbox)
+  const showPlanner = Boolean(entry.showPlanner)
+  const showBoard = entry.showBoard === undefined ? true : Boolean(entry.showBoard)
+
+  return {
+    showInbox,
+    showPlanner,
+    showBoard: showInbox || showPlanner ? showBoard : true,
+    pinnedSwitcher: Boolean(entry.pinnedSwitcher),
+    inboxStep: sanitizePaneStep(entry.inboxStep, defaultBoardPanelPreferences.inboxStep),
+    plannerStep: sanitizePaneStep(entry.plannerStep, defaultBoardPanelPreferences.plannerStep)
+  }
+}
+
+export const writeBoardPanelsPref = (
+  userId: string | null | undefined,
+  boardId: string,
+  prefs: BoardPanelPreferences
+): BoardPanelPreferences => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredBoardPanelsMap | null>('boardPanels', null)
+  const currentByBoard =
+    stored && stored.userId === scopeUser && stored.byBoard ? stored.byBoard : {}
+  const nextPayload: StoredBoardPanelsMap = {
+    userId: scopeUser,
+    byBoard: {
+      ...currentByBoard,
+      [boardId]: prefs
+    }
+  }
+  writeUiStorage('boardPanels', nextPayload)
+  return prefs
+}

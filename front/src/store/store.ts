@@ -1,5 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit'
 import { authReducer } from '@/store/slices/authSlice'
+import { kanbanReducer } from '@/store/slices/kanbanSlice'
 import { uiReducer } from '@/store/slices/uiSlice'
 import { workspaceReducer } from '@/store/slices/workspaceSlice'
 
@@ -8,7 +9,8 @@ export const createAppStore = () => {
     reducer: {
       ui: uiReducer,
       auth: authReducer,
-      workspaces: workspaceReducer
+      workspaces: workspaceReducer,
+      kanban: kanbanReducer
     }
   })
 }

@@ -1,55 +1,628 @@
-import { useEffect } from 'react'
-import { FiArrowLeft, FiGlobe, FiLock, FiStar, FiTrello, FiUsers } from 'react-icons/fi'
+import {
+  closestCorners,
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  type DragStartEvent,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors
+} from '@dnd-kit/core'
+import {
+  arrayMove,
+  horizontalListSortingStrategy,
+  SortableContext,
+  sortableKeyboardCoordinates
+} from '@dnd-kit/sortable'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { FiArrowLeft, FiCalendar, FiInbox, FiPlus, FiTrash2, FiTrello, FiX } from 'react-icons/fi'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { Badge } from '@/components/General/Badge'
 import { Btn } from '@/components/General/Btn'
 import { Card } from '@/components/General/Card'
+import { ConfirmDialog } from '@/components/General/ConfirmDialog'
 import { EmptyState } from '@/components/General/EmptyState'
 import { Loader } from '@/components/General/Loader'
+import { Modal } from '@/components/General/Modal'
+import { PlanBadge } from '@/components/General/PlanBadge'
+import { BoardBottomBar } from '@/components/Kanban/BoardBottomBar'
+import { BoardCopyModal } from '@/components/Kanban/BoardCopyModal'
+import { BoardHeader } from '@/components/Kanban/BoardHeader'
+import { BoardMenuDrawer } from '@/components/Kanban/BoardMenuDrawer'
+import { BoardShareModal } from '@/components/Kanban/BoardShareModal'
+import { BoardTemplateModal } from '@/components/Kanban/BoardTemplateModal'
+import { KanbanCardPreview } from '@/components/Kanban/KanbanCardPreview'
+import { KanbanListColumn } from '@/components/Kanban/KanbanListColumn'
+import { PinnedBoardSwitcher } from '@/components/Kanban/PinnedBoardSwitcher'
+import { QuickBoardSwitcherModal } from '@/components/Layout/QuickBoardSwitcherModal'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
-import { fetchBoardDetail, toggleBoardStar } from '@/store/slices/workspaceSlice'
-import type { BoardRouteParams } from '@/types/workspace'
+import {
+  clearKanbanState,
+  closeKanbanBoard,
+  createKanbanList,
+  fetchKanbanBoard,
+  moveKanbanCard,
+  reorderKanbanLists,
+  toggleKanbanBoardStar,
+  undoKanbanActivity,
+  updateKanbanBoard
+} from '@/store/slices/kanbanSlice'
+import { fetchWorkspaces } from '@/store/slices/workspaceSlice'
+import type {
+  ActiveDragEntity,
+  BoardFullCardItem,
+  BoardFullListItem,
+  BoardLabelMap,
+  BoardMenuSection,
+  BoardPanelPreferences,
+  BoardPanelToggleKey,
+  BoardRouteParamsFull,
+  BoardsShowProps,
+  BoardViewTab,
+  DragItemData,
+  KanbanBoardFilterState,
+  PaneResizeDragState,
+  PaneStepDirection,
+  QuickInboxNote,
+  ResizablePaneKey,
+  UpgradeNoticeState
+} from '@/types/kanban'
+import type { PlanTier } from '@/types/ui'
+import type { BoardVisibility } from '@/types/workspace'
 import { recordRecentBoardVisit, resolveBoardBackground } from '@/utils/backgrounds'
+import { resolveCardDropTarget } from '@/utils/kanbanOrdering'
+import { stepPaneWidth } from '@/utils/kanbanPalette'
+import {
+  getDefaultBoardPanelPreferences,
+  readBoardListIdsPref,
+  readBoardPanelsPref,
+  writeBoardListIdsPref,
+  writeBoardPanelsPref
+} from '@/utils/storage'
 
-export const BoardsShow = () => {
-  const { boardId } = useParams<BoardRouteParams>()
+const noop = () => undefined
+
+const isEditableElement = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  const tag = target.tagName.toLowerCase()
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable
+}
+
+export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
+  const { boardId, shareToken } = useParams<BoardRouteParamsFull>()
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const { t } = useTranslate()
 
   const user = useAppSelector(state => state.auth.user)
-  const board = useAppSelector(state => state.workspaces.activeBoard)
-  const loading = useAppSelector(state => state.workspaces.activeBoardLoading)
-  const error = useAppSelector(state => state.workspaces.activeBoardError)
+  const workspaces = useAppSelector(state => state.workspaces.workspaces)
+
+  const board = useAppSelector(state => state.kanban.board)
+  const workspace = useAppSelector(state => state.kanban.workspace)
+  const lists = useAppSelector(state => state.kanban.lists)
+  const labels = useAppSelector(state => state.kanban.labels)
+  const customFields = useAppSelector(state => state.kanban.customFields)
+  const customFieldsReadOnly = useAppSelector(state => state.kanban.customFieldsReadOnly)
+  const stickers = useAppSelector(state => state.kanban.stickers)
+  const members = useAppSelector(state => state.kanban.members)
+  const admins = useAppSelector(state => state.kanban.admins)
+  const isStarred = useAppSelector(state => state.kanban.isStarred)
+  const isWatching = useAppSelector(state => state.kanban.isWatching)
+  const isMuted = useAppSelector(state => state.kanban.isMuted)
+  const readOnly = useAppSelector(state => state.kanban.readOnly)
+  const canWrite = useAppSelector(state => state.kanban.canWrite)
+  const canManageBoard = useAppSelector(state => state.kanban.canManageBoard)
+  const loading = useAppSelector(state => state.kanban.loading)
+  const error = useAppSelector(state => state.kanban.error)
+
+  const effectivePublicRoute = isPublicRoute || Boolean(shareToken)
+  const boardScopeId = board?.id ?? boardId ?? shareToken ?? 'public'
+
+  const [activeView, setActiveView] = useState<BoardViewTab>('kanban')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuSection, setMenuSection] = useState<BoardMenuSection>('root')
+  const [automationPreset, setAutomationPreset] = useState<string | null>(null)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [filters, setFilters] = useState<KanbanBoardFilterState>({
+    query: '',
+    labelId: null,
+    onlyTemplates: false,
+    onlyOverdue: false
+  })
+  const [shareOpen, setShareOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
+  const [closingBoard, setClosingBoard] = useState(false)
+  const [switcherModalOpen, setSwitcherModalOpen] = useState(false)
+  const [upgradeNotice, setUpgradeNotice] = useState<UpgradeNoticeState | null>(null)
+
+  const [collapsedListIds, setCollapsedListIds] = useState<string[]>([])
+  const [pinnedListIds, setPinnedListIds] = useState<string[]>([])
+  const [panels, setPanels] = useState<BoardPanelPreferences>(getDefaultBoardPanelPreferences())
+
+  const [addingList, setAddingList] = useState(false)
+  const [newListTitle, setNewListTitle] = useState('')
+  const [creatingList, setCreatingList] = useState(false)
+  const [activeDrag, setActiveDrag] = useState<ActiveDragEntity | null>(null)
+
+  const [inboxDraft, setInboxDraft] = useState('')
+  const [inboxNotes, setInboxNotes] = useState<QuickInboxNote[]>([])
+
+  const dragResizeRef = useRef<PaneResizeDragState | null>(null)
+  const resizeCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      resizeCleanupRef.current?.()
+    },
+    []
+  )
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
 
   useEffect(() => {
-    if (!boardId) {
-      return
-    }
-    const request = dispatch(fetchBoardDetail(boardId))
+    const request = dispatch(fetchKanbanBoard(effectivePublicRoute ? { shareToken } : { boardId }))
     return () => {
       request.abort()
+      dispatch(clearKanbanState())
     }
-  }, [boardId, dispatch])
+  }, [boardId, dispatch, effectivePublicRoute, shareToken])
 
   useEffect(() => {
-    if (board && user?.id && board.id === boardId) {
+    if (!board?.id) {
+      return
+    }
+    setCollapsedListIds(readBoardListIdsPref('collapsedLists', user?.id, board.id))
+    setPinnedListIds(readBoardListIdsPref('pinnedLists', user?.id, board.id))
+    setPanels(readBoardPanelsPref(user?.id, board.id))
+  }, [board?.id, user?.id])
+
+  useEffect(() => {
+    if (board && user?.id && !effectivePublicRoute) {
       recordRecentBoardVisit(user.id, board)
     }
-  }, [board, boardId, user?.id])
+  }, [board, effectivePublicRoute, user?.id])
 
-  const handleToggleStar = async () => {
+  // Atajo L para abrir/cerrar el menú lateral del tablero
+  useEffect(() => {
+    if (effectivePublicRoute || user?.keyboardShortcutsEnabled === false) {
+      return
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return
+      }
+      if (isEditableElement(event.target)) {
+        return
+      }
+      if (event.key === 'l' || event.key === 'L') {
+        event.preventDefault()
+        setMenuSection('root')
+        setMenuOpen(prev => !prev)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [effectivePublicRoute, user?.keyboardShortcutsEnabled])
+
+  const handleUndoActivity = useCallback(
+    async (activityId: string) => {
+      const result = await dispatch(undoKanbanActivity(activityId))
+      if (undoKanbanActivity.fulfilled.match(result)) {
+        toast.success(t('kanban.undo.success'))
+        if (board?.id) {
+          void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
+        }
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    },
+    [board?.id, dispatch, t]
+  )
+
+  const showUndoToast = useCallback(
+    (activityId: string, label: string) => {
+      toast.info(
+        <div className="tk-undo-toast">
+          <span>{label}</span>
+          <button
+            type="button"
+            className="tk-undo-toast__btn"
+            onClick={() => void handleUndoActivity(activityId)}
+          >
+            {t('kanban.undo.button')}
+          </button>
+        </div>,
+        { autoClose: 7000 }
+      )
+    },
+    [handleUndoActivity, t]
+  )
+
+  const handleRenameBoard = useCallback(
+    async (nextTitle: string) => {
+      if (!board) {
+        return
+      }
+      const result = await dispatch(updateKanbanBoard({ boardId: board.id, title: nextTitle }))
+      if (updateKanbanBoard.fulfilled.match(result)) {
+        toast.success(t('kanban.toast.boardUpdated'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    },
+    [board, dispatch, t]
+  )
+
+  const handleToggleStar = useCallback(async () => {
     if (!board) {
       return
     }
-    const result = await dispatch(
-      toggleBoardStar({ boardId: board.id, isStarred: board.isStarred })
-    )
-    if (toggleBoardStar.rejected.match(result)) {
+    const result = await dispatch(toggleKanbanBoardStar({ boardId: board.id, isStarred }))
+    if (toggleKanbanBoardStar.rejected.match(result)) {
+      toast.error(result.payload?.message ?? t('errors.generic'))
+    }
+  }, [board, dispatch, isStarred, t])
+
+  const handleChangeVisibility = useCallback(
+    async (visibility: BoardVisibility) => {
+      if (!board) {
+        return
+      }
+      const result = await dispatch(updateKanbanBoard({ boardId: board.id, visibility }))
+      if (updateKanbanBoard.fulfilled.match(result)) {
+        toast.success(t('kanban.toast.boardUpdated'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    },
+    [board, dispatch, t]
+  )
+
+  const handleToggleCollapseList = useCallback(
+    (listId: string) => {
+      setCollapsedListIds(prev => {
+        const exists = prev.includes(listId)
+        const next = exists ? prev.filter(id => id !== listId) : [...prev, listId]
+        return writeBoardListIdsPref('collapsedLists', user?.id, boardScopeId, next)
+      })
+    },
+    [boardScopeId, user?.id]
+  )
+
+  const handleTogglePinList = useCallback(
+    (listId: string) => {
+      setPinnedListIds(prev => {
+        const exists = prev.includes(listId)
+        const next = exists ? prev.filter(id => id !== listId) : [...prev, listId]
+        return writeBoardListIdsPref('pinnedLists', user?.id, boardScopeId, next)
+      })
+    },
+    [boardScopeId, user?.id]
+  )
+
+  const updatePanels = useCallback(
+    (updater: (prev: BoardPanelPreferences) => BoardPanelPreferences) => {
+      setPanels(prev => {
+        const next = updater(prev)
+        return writeBoardPanelsPref(user?.id, boardScopeId, next)
+      })
+    },
+    [boardScopeId, user?.id]
+  )
+
+  const handleTogglePanel = useCallback(
+    (panelKey: BoardPanelToggleKey) => {
+      updatePanels(prev => {
+        const next = { ...prev, [panelKey]: !prev[panelKey] }
+        if (!next.showInbox && !next.showPlanner && !next.showBoard) {
+          next.showBoard = true
+        }
+        return next
+      })
+    },
+    [updatePanels]
+  )
+
+  const handleResizeKeyDown = (
+    pane: ResizablePaneKey,
+    event: ReactKeyboardEvent<HTMLDivElement>
+  ) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      updatePanels(prev =>
+        pane === 'inbox'
+          ? { ...prev, inboxStep: stepPaneWidth(prev.inboxStep, -1) }
+          : { ...prev, plannerStep: stepPaneWidth(prev.plannerStep, -1) }
+      )
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      updatePanels(prev =>
+        pane === 'inbox'
+          ? { ...prev, inboxStep: stepPaneWidth(prev.inboxStep, 1) }
+          : { ...prev, plannerStep: stepPaneWidth(prev.plannerStep, 1) }
+      )
+    }
+  }
+
+  const handleResizePointerDown = (
+    pane: ResizablePaneKey,
+    event: ReactPointerEvent<HTMLDivElement>
+  ) => {
+    resizeCleanupRef.current?.()
+    dragResizeRef.current = { pane, startX: event.clientX }
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const active = dragResizeRef.current
+      if (!active) {
+        return
+      }
+      const delta = moveEvent.clientX - active.startX
+      if (Math.abs(delta) < 36) {
+        return
+      }
+      const direction: PaneStepDirection = delta > 0 ? 1 : -1
+      dragResizeRef.current = { pane: active.pane, startX: moveEvent.clientX }
+      updatePanels(prev =>
+        active.pane === 'inbox'
+          ? { ...prev, inboxStep: stepPaneWidth(prev.inboxStep, direction) }
+          : { ...prev, plannerStep: stepPaneWidth(prev.plannerStep, direction) }
+      )
+    }
+
+    const cleanup = () => {
+      dragResizeRef.current = null
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', cleanup)
+      window.removeEventListener('pointercancel', cleanup)
+      if (resizeCleanupRef.current === cleanup) {
+        resizeCleanupRef.current = null
+      }
+    }
+
+    resizeCleanupRef.current = cleanup
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', cleanup)
+    window.addEventListener('pointercancel', cleanup)
+  }
+
+  const handleOpenAutomation = useCallback((presetLabel?: string) => {
+    setAutomationPreset(presetLabel ?? null)
+    setMenuSection('automation')
+    setMenuOpen(true)
+  }, [])
+
+  const handleRequestUpgrade = useCallback((featureName: string, requiredPlan: PlanTier) => {
+    setUpgradeNotice({ featureName, requiredPlan })
+  }, [])
+
+  const handleCreateList = async () => {
+    if (!board) {
+      return
+    }
+    const trimmed = newListTitle.trim()
+    if (!trimmed) {
+      return
+    }
+    setCreatingList(true)
+    const result = await dispatch(createKanbanList({ boardId: board.id, title: trimmed }))
+    setCreatingList(false)
+    if (createKanbanList.fulfilled.match(result)) {
+      setNewListTitle('')
+      setAddingList(false)
+      toast.success(t('kanban.toast.listCreated'))
+    } else {
       toast.error(result.payload?.message ?? t('errors.generic'))
     }
   }
+
+  const handleConfirmCloseBoard = async () => {
+    if (!board) {
+      return
+    }
+    setClosingBoard(true)
+    const result = await dispatch(closeKanbanBoard(board.id))
+    setClosingBoard(false)
+    setCloseConfirmOpen(false)
+    if (closeKanbanBoard.fulfilled.match(result)) {
+      toast.success(t('kanban.close.success'))
+      void dispatch(fetchWorkspaces())
+      navigate('/boards')
+    } else {
+      toast.error(result.payload?.message ?? t('errors.generic'))
+    }
+  }
+
+  const handleDragStart = (event: DragStartEvent) => {
+    const data = event.active.data.current as DragItemData | undefined
+    if (!data) {
+      return
+    }
+    setActiveDrag({
+      type: data.type,
+      id: String(event.active.id)
+    })
+  }
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    setActiveDrag(null)
+    if (!board || !canWrite || readOnly || !event.over) {
+      return
+    }
+
+    const activeData = event.active.data.current as DragItemData | undefined
+    const overData = event.over.data.current as DragItemData | undefined
+    if (!activeData || !overData) {
+      return
+    }
+
+    if (activeData.type === 'list') {
+      const activeListId = activeData.listId
+      const targetListId = overData.listId
+      if (activeListId === targetListId) {
+        return
+      }
+      const oldIndex = lists.findIndex(list => list.id === activeListId)
+      const newIndex = lists.findIndex(list => list.id === targetListId)
+      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) {
+        return
+      }
+      const nextOrder = arrayMove(lists, oldIndex, newIndex).map(list => list.id)
+      const result = await dispatch(reorderKanbanLists({ boardId: board.id, listIds: nextOrder }))
+      if (reorderKanbanLists.rejected.match(result)) {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+      return
+    }
+
+    if (activeData.type === 'card' && activeData.cardId) {
+      const cardId = activeData.cardId
+      const sourceListId = activeData.listId
+      const targetListId = overData.listId
+      const sourceList = lists.find(list => list.id === sourceListId)
+      const targetList = lists.find(list => list.id === targetListId)
+      if (!sourceList || !targetList) {
+        return
+      }
+
+      const dropTarget = resolveCardDropTarget({
+        cardId,
+        sourceListId,
+        targetListId,
+        overType: overData.type,
+        overCardId: overData.cardId,
+        sourceCards: sourceList.cards,
+        targetCards: targetList.cards
+      })
+      if (!dropTarget) {
+        return
+      }
+
+      const result = await dispatch(
+        moveKanbanCard({
+          cardId,
+          sourceListId,
+          targetListId,
+          targetIndex: dropTarget.targetIndex,
+          position: dropTarget.position
+        })
+      )
+      if (moveKanbanCard.fulfilled.match(result)) {
+        showUndoToast(result.payload.activityId, t('kanban.undo.cardMoved'))
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    }
+  }
+
+  const activeFiltersCount = useMemo(() => {
+    let count = 0
+    if (filters.query.trim()) {
+      count += 1
+    }
+    if (filters.labelId) {
+      count += 1
+    }
+    if (filters.onlyTemplates) {
+      count += 1
+    }
+    if (filters.onlyOverdue) {
+      count += 1
+    }
+    return count
+  }, [filters])
+
+  const labelsById: BoardLabelMap = useMemo(
+    () =>
+      labels.reduce<BoardLabelMap>((acc, label) => {
+        acc[label.id] = label
+        return acc
+      }, {}),
+    [labels]
+  )
+
+  const scheduledCards = useMemo(
+    () =>
+      lists
+        .flatMap(list => list.cards)
+        .filter(card => Boolean(card.dueDate))
+        .sort((left, right) => (left.dueDate ?? '').localeCompare(right.dueDate ?? '')),
+    [lists]
+  )
+
+  const filteredCardsByListId = useMemo(() => {
+    if (activeFiltersCount === 0) {
+      return null
+    }
+    const queryLower = filters.query.trim().toLowerCase()
+    const now = Date.now()
+    const map = new Map<string, BoardFullCardItem[]>()
+
+    for (const list of lists) {
+      const visible = list.cards.filter(card => {
+        if (queryLower && !card.title.toLowerCase().includes(queryLower)) {
+          return false
+        }
+        if (filters.labelId && !card.labelIds.includes(filters.labelId)) {
+          return false
+        }
+        if (filters.onlyTemplates && card.cardType !== 'template') {
+          return false
+        }
+        if (filters.onlyOverdue) {
+          if (!card.dueDate || card.isDone || new Date(card.dueDate).getTime() >= now) {
+            return false
+          }
+        }
+        return true
+      })
+      map.set(list.id, visible)
+    }
+
+    return map
+  }, [activeFiltersCount, filters, lists])
+
+  const listIds = useMemo(() => lists.map(list => list.id), [lists])
+
+  const activeDragList: BoardFullListItem | null = useMemo(() => {
+    if (activeDrag?.type !== 'list') {
+      return null
+    }
+    return lists.find(list => list.id === activeDrag.id) ?? null
+  }, [activeDrag, lists])
+
+  const activeDragCard: BoardFullCardItem | null = useMemo(() => {
+    if (activeDrag?.type !== 'card') {
+      return null
+    }
+    for (const list of lists) {
+      const found = list.cards.find(card => card.id === activeDrag.id)
+      if (found) {
+        return found
+      }
+    }
+    return null
+  }, [activeDrag, lists])
 
   if (loading) {
     return (
@@ -59,7 +632,7 @@ export const BoardsShow = () => {
     )
   }
 
-  if (error || !board) {
+  if (error || !board || !workspace) {
     return (
       <div className="tk-page">
         <Card padding="lg">
@@ -68,13 +641,15 @@ export const BoardsShow = () => {
             title={t('boards.showNotFoundTitle')}
             description={error ?? t('errors.generic')}
             action={
-              <Btn
-                variant="secondary"
-                leftIcon={<FiArrowLeft />}
-                onClick={() => navigate('/boards')}
-              >
-                {t('boards.showBackToBoards')}
-              </Btn>
+              !effectivePublicRoute ? (
+                <Btn
+                  variant="secondary"
+                  leftIcon={<FiArrowLeft />}
+                  onClick={() => navigate('/boards')}
+                >
+                  {t('boards.showBackToBoards')}
+                </Btn>
+              ) : undefined
             }
           />
         </Card>
@@ -83,71 +658,566 @@ export const BoardsShow = () => {
   }
 
   const bg = resolveBoardBackground(board.backgroundType, board.backgroundValue)
+  const effectiveCanWrite = canWrite && !readOnly && !board.isClosed && !effectivePublicRoute
+  const visiblePaneCount =
+    Number(panels.showInbox) + Number(panels.showPlanner) + Number(panels.showBoard)
+
+  const handleAddInboxNote = () => {
+    const trimmed = inboxDraft.trim()
+    if (!trimmed) {
+      return
+    }
+    setInboxNotes(prev => [{ id: `note-${Date.now()}`, text: trimmed }, ...prev])
+    setInboxDraft('')
+  }
 
   return (
-    <div className="tk-page">
-      <section className={`tk-board-banner ${bg.className}`}>
-        {bg.imageUrl && <img src={bg.imageUrl} alt="" className="tk-board-banner__img" />}
-        <div className="tk-board-banner__scrim" aria-hidden="true" />
+    <div
+      className={[
+        'tk-board-shell',
+        bg.className,
+        effectivePublicRoute ? 'tk-board-shell--public' : ''
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      {bg.imageUrl && <img src={bg.imageUrl} alt="" className="tk-board-shell__bg-img" />}
+      <div className="tk-board-shell__scrim" aria-hidden="true" />
 
-        <div className="tk-board-banner__content">
-          <div className="tk-board-banner__top">
-            <Btn
-              variant="secondary"
-              size="sm"
-              leftIcon={<FiArrowLeft />}
-              onClick={() => navigate('/boards')}
-            >
-              {t('boards.showBackToBoards')}
-            </Btn>
-
-            <Btn
-              variant="secondary"
-              size="sm"
-              leftIcon={<FiStar />}
-              aria-pressed={board.isStarred}
-              onClick={() => void handleToggleStar()}
-            >
-              {board.isStarred ? t('sidebar.unstarBoard') : t('sidebar.starBoard')}
-            </Btn>
-          </div>
-
-          <div className="tk-board-banner__meta">
-            <h1 className="tk-board-banner__title">{board.title}</h1>
-            {board.description && <p className="tk-board-banner__desc">{board.description}</p>}
-
-            <div className="tk-board-banner__badges">
-              <Badge tone="brand" size="sm">
-                {board.workspaceName}
-              </Badge>
-              <Badge tone="neutral" size="sm">
-                {board.visibility === 'public' ? (
-                  <FiGlobe aria-hidden="true" />
-                ) : board.visibility === 'private' ? (
-                  <FiLock aria-hidden="true" />
-                ) : (
-                  <FiUsers aria-hidden="true" />
-                )}
-                <span>{t(`visibility.${board.visibility}`)}</span>
-              </Badge>
-              <Badge tone="info" size="sm">
-                {t('boards.showRoleLabel')}: {t(`role.${board.effectiveRole}`)}
-              </Badge>
-              <Badge tone="neutral" size="sm">
-                {t('boards.showMembersCount', { count: board.members.length })}
-              </Badge>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <Card padding="lg">
-        <EmptyState
-          icon={<FiTrello />}
-          title={t('boards.showPlaceholderTitle')}
-          description={t('boards.showPlaceholderDescription')}
+      <div className="tk-board-shell__inner">
+        <BoardHeader
+          board={board}
+          workspace={workspace}
+          isStarred={isStarred}
+          canWrite={effectiveCanWrite}
+          canManageBoard={canManageBoard}
+          readOnly={readOnly}
+          isPublicRoute={effectivePublicRoute}
+          activeView={activeView}
+          filterOpen={filterOpen}
+          activeFiltersCount={activeFiltersCount}
+          menuOpen={menuOpen}
+          onRenameBoard={handleRenameBoard}
+          onToggleStar={handleToggleStar}
+          onChangeVisibility={handleChangeVisibility}
+          onSelectView={setActiveView}
+          onOpenAutomation={() => handleOpenAutomation()}
+          onToggleFilter={() => setFilterOpen(prev => !prev)}
+          onOpenShare={() => setShareOpen(true)}
+          onToggleMenu={() => {
+            setMenuSection('root')
+            setMenuOpen(prev => !prev)
+          }}
+          onRequestUpgrade={handleRequestUpgrade}
         />
-      </Card>
+
+        {filterOpen && (
+          <div className="tk-board-filterbar" role="region" aria-label={t('kanban.header.filter')}>
+            <input
+              type="search"
+              className="tk-board-filterbar__search"
+              placeholder={t('kanban.filter.searchPlaceholder')}
+              value={filters.query}
+              onChange={event => setFilters(prev => ({ ...prev, query: event.target.value }))}
+            />
+
+            <select
+              className="tk-board-filterbar__select"
+              aria-label={t('kanban.menu.labels')}
+              value={filters.labelId ?? ''}
+              onChange={event =>
+                setFilters(prev => ({
+                  ...prev,
+                  labelId: event.target.value || null
+                }))
+              }
+            >
+              <option value="">{t('kanban.filter.allLabels')}</option>
+              {labels.map(label => (
+                <option key={label.id} value={label.id}>
+                  {label.name || t(`kanban.labelColor.${label.colorKey}`)}
+                </option>
+              ))}
+            </select>
+
+            <label className="tk-board-filterbar__toggle">
+              <input
+                type="checkbox"
+                checked={filters.onlyTemplates}
+                onChange={event =>
+                  setFilters(prev => ({ ...prev, onlyTemplates: event.target.checked }))
+                }
+              />
+              <span>{t('kanban.filter.onlyTemplates')}</span>
+            </label>
+
+            <label className="tk-board-filterbar__toggle">
+              <input
+                type="checkbox"
+                checked={filters.onlyOverdue}
+                onChange={event =>
+                  setFilters(prev => ({ ...prev, onlyOverdue: event.target.checked }))
+                }
+              />
+              <span>{t('kanban.filter.onlyOverdue')}</span>
+            </label>
+
+            {activeFiltersCount > 0 && (
+              <Btn
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setFilters({
+                    query: '',
+                    labelId: null,
+                    onlyTemplates: false,
+                    onlyOverdue: false
+                  })
+                }
+              >
+                {t('kanban.filter.clear')}
+              </Btn>
+            )}
+          </div>
+        )}
+
+        <div className="tk-board-stage">
+          {panels.pinnedSwitcher && !effectivePublicRoute && (
+            <PinnedBoardSwitcher
+              currentBoardId={board.id}
+              workspaces={workspaces}
+              onSelectBoard={nextBoardId => navigate(`/boards/${nextBoardId}`)}
+              onUnpin={() => updatePanels(prev => ({ ...prev, pinnedSwitcher: false }))}
+            />
+          )}
+
+          {panels.showInbox && (
+            <>
+              <section
+                className={[
+                  'tk-dock-pane',
+                  visiblePaneCount === 1
+                    ? 'tk-pane-step--full'
+                    : `tk-pane-step--${panels.inboxStep}`
+                ].join(' ')}
+                aria-label={t('kanban.pane.inboxTitle')}
+              >
+                <div className="tk-dock-pane__header">
+                  <span className="tk-dock-pane__title">
+                    <FiInbox aria-hidden="true" />
+                    <span>{t('kanban.pane.inboxTitle')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="tk-list__icon-btn"
+                    aria-label={t('common.close')}
+                    onClick={() => handleTogglePanel('showInbox')}
+                  >
+                    <FiX aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="tk-dock-pane__body">
+                  <p className="tk-dock-pane__hint">{t('kanban.pane.inboxHint')}</p>
+                  <div className="tk-dock-pane__quick-form">
+                    <input
+                      type="text"
+                      className="tk-dock-pane__input"
+                      placeholder={t('kanban.pane.inboxPlaceholder')}
+                      value={inboxDraft}
+                      onChange={event => setInboxDraft(event.target.value)}
+                      onKeyDown={event => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          handleAddInboxNote()
+                        }
+                      }}
+                    />
+                    <Btn variant="primary" size="sm" onClick={handleAddInboxNote}>
+                      {t('kanban.pane.inboxAdd')}
+                    </Btn>
+                  </div>
+
+                  {inboxNotes.length === 0 ? (
+                    <span className="tk-board-drawer__meta-text">
+                      {t('kanban.pane.inboxEmpty')}
+                    </span>
+                  ) : (
+                    <ul className="tk-dock-pane__items">
+                      {inboxNotes.map(note => (
+                        <li key={note.id} className="tk-dock-pane__item">
+                          <span>{note.text}</span>
+                          <button
+                            type="button"
+                            className="tk-list__icon-btn"
+                            aria-label={t('common.delete')}
+                            onClick={() =>
+                              setInboxNotes(prev => prev.filter(item => item.id !== note.id))
+                            }
+                          >
+                            <FiTrash2 aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+
+              {(panels.showPlanner || panels.showBoard) && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t('kanban.pane.resizeAria', { pane: t('kanban.pane.inboxTitle') })}
+                  aria-valuenow={panels.inboxStep}
+                  aria-valuemin={20}
+                  aria-valuemax={44}
+                  tabIndex={0}
+                  className="tk-pane-divider"
+                  onPointerDown={event => handleResizePointerDown('inbox', event)}
+                  onKeyDown={event => handleResizeKeyDown('inbox', event)}
+                >
+                  <span className="tk-pane-divider__grip" aria-hidden="true" />
+                </div>
+              )}
+            </>
+          )}
+
+          {panels.showPlanner && (
+            <>
+              <section
+                className={[
+                  'tk-dock-pane',
+                  visiblePaneCount === 1
+                    ? 'tk-pane-step--full'
+                    : `tk-pane-step--${panels.plannerStep}`
+                ].join(' ')}
+                aria-label={t('kanban.pane.plannerTitle')}
+              >
+                <div className="tk-dock-pane__header">
+                  <span className="tk-dock-pane__title">
+                    <FiCalendar aria-hidden="true" />
+                    <span>{t('kanban.pane.plannerTitle')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="tk-list__icon-btn"
+                    aria-label={t('common.close')}
+                    onClick={() => handleTogglePanel('showPlanner')}
+                  >
+                    <FiX aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="tk-dock-pane__body">
+                  <p className="tk-dock-pane__hint">{t('kanban.pane.plannerHint')}</p>
+                  <div className="tk-dock-pane__slot">{t('kanban.pane.plannerSlotMorning')}</div>
+                  <div className="tk-dock-pane__slot">{t('kanban.pane.plannerSlotAfternoon')}</div>
+
+                  {scheduledCards.length === 0 ? (
+                    <span className="tk-board-drawer__meta-text">
+                      {t('kanban.pane.plannerNoDue')}
+                    </span>
+                  ) : (
+                    <ul className="tk-dock-pane__items">
+                      {scheduledCards.map(card => (
+                        <li key={card.id} className="tk-dock-pane__item">
+                          <span>{card.title}</span>
+                          {card.dueDate && (
+                            <Badge tone="neutral" size="sm">
+                              {card.dueDate.slice(0, 10)}
+                            </Badge>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+
+              {panels.showBoard && (
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t('kanban.pane.resizeAria', { pane: t('kanban.pane.plannerTitle') })}
+                  aria-valuenow={panels.plannerStep}
+                  aria-valuemin={20}
+                  aria-valuemax={44}
+                  tabIndex={0}
+                  className="tk-pane-divider"
+                  onPointerDown={event => handleResizePointerDown('planner', event)}
+                  onKeyDown={event => handleResizeKeyDown('planner', event)}
+                >
+                  <span className="tk-pane-divider__grip" aria-hidden="true" />
+                </div>
+              )}
+            </>
+          )}
+
+          {panels.showBoard && (
+            <div className="tk-board-main-pane">
+              {activeView !== 'kanban' ? (
+                <div className="tk-page">
+                  <Card padding="lg">
+                    <EmptyState
+                      icon={<FiTrello />}
+                      title={t(`kanban.view.${activeView}`)}
+                      description={t('kanban.view.premiumPlaceholder', {
+                        view: t(`kanban.view.${activeView}`)
+                      })}
+                      action={
+                        <Btn variant="secondary" onClick={() => setActiveView('kanban')}>
+                          {t('kanban.view.kanban')}
+                        </Btn>
+                      }
+                    />
+                  </Card>
+                </div>
+              ) : (
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCorners}
+                  onDragStart={handleDragStart}
+                  onDragEnd={event => void handleDragEnd(event)}
+                >
+                  <SortableContext items={listIds} strategy={horizontalListSortingStrategy}>
+                    <div className="tk-kanban-canvas">
+                      {lists.map(list => (
+                        <KanbanListColumn
+                          key={list.id}
+                          list={list}
+                          visibleCards={
+                            filteredCardsByListId
+                              ? (filteredCardsByListId.get(list.id) ?? list.cards)
+                              : list.cards
+                          }
+                          labelsById={labelsById}
+                          customFields={customFields}
+                          workspaces={workspaces}
+                          workspacePlanTier={workspace.planTier}
+                          previousPlanTier={workspace.previousPlanTier}
+                          showCardCovers={board.settings.showCardCovers}
+                          isCollapsed={collapsedListIds.includes(list.id)}
+                          isPinned={pinnedListIds.includes(list.id)}
+                          canWrite={effectiveCanWrite}
+                          onToggleCollapse={handleToggleCollapseList}
+                          onTogglePin={handleTogglePinList}
+                          onOpenAutomation={handleOpenAutomation}
+                          onRequestUpgrade={handleRequestUpgrade}
+                          onArchivedWithUndo={showUndoToast}
+                        />
+                      ))}
+
+                      {effectiveCanWrite &&
+                        (addingList ? (
+                          <div className="tk-add-list-box">
+                            <input
+                              type="text"
+                              className="tk-add-list-box__input"
+                              placeholder={t('kanban.list.newListPlaceholder')}
+                              maxLength={180}
+                              autoFocus
+                              value={newListTitle}
+                              onChange={event => setNewListTitle(event.target.value)}
+                              onKeyDown={event => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault()
+                                  void handleCreateList()
+                                } else if (event.key === 'Escape') {
+                                  setAddingList(false)
+                                  setNewListTitle('')
+                                }
+                              }}
+                            />
+                            <div className="tk-list__composer-actions">
+                              <Btn
+                                variant="primary"
+                                size="sm"
+                                loading={creatingList}
+                                onClick={() => void handleCreateList()}
+                              >
+                                {t('kanban.list.createSubmit')}
+                              </Btn>
+                              <button
+                                type="button"
+                                className="tk-list__icon-btn"
+                                aria-label={t('common.cancel')}
+                                onClick={() => {
+                                  setAddingList(false)
+                                  setNewListTitle('')
+                                }}
+                              >
+                                <FiX aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="tk-add-list-box__trigger"
+                            onClick={() => setAddingList(true)}
+                          >
+                            <FiPlus aria-hidden="true" />
+                            <span>{t('kanban.list.addList')}</span>
+                          </button>
+                        ))}
+                    </div>
+                  </SortableContext>
+
+                  <DragOverlay>
+                    {activeDragCard ? (
+                      <KanbanCardPreview
+                        card={activeDragCard}
+                        labelsById={labelsById}
+                        showCardCovers={board.settings.showCardCovers}
+                        canWrite={false}
+                        isOverlay
+                      />
+                    ) : activeDragList ? (
+                      <KanbanListColumn
+                        list={activeDragList}
+                        visibleCards={activeDragList.cards}
+                        labelsById={labelsById}
+                        customFields={customFields}
+                        workspaces={workspaces}
+                        workspacePlanTier={workspace.planTier}
+                        previousPlanTier={workspace.previousPlanTier}
+                        showCardCovers={board.settings.showCardCovers}
+                        isCollapsed={false}
+                        isPinned={false}
+                        canWrite={false}
+                        isOverlay
+                        onToggleCollapse={noop}
+                        onTogglePin={noop}
+                        onOpenAutomation={noop}
+                        onRequestUpgrade={noop}
+                        onArchivedWithUndo={noop}
+                      />
+                    ) : null}
+                  </DragOverlay>
+                </DndContext>
+              )}
+            </div>
+          )}
+
+          {!effectivePublicRoute && (
+            <BoardMenuDrawer
+              open={menuOpen}
+              initialSection={menuSection}
+              automationPreset={automationPreset}
+              board={board}
+              workspace={workspace}
+              workspaces={workspaces}
+              admins={admins}
+              labels={labels}
+              customFields={customFields}
+              customFieldsReadOnly={customFieldsReadOnly}
+              stickers={stickers}
+              isWatching={isWatching}
+              isMuted={isMuted}
+              canWrite={effectiveCanWrite}
+              canManageBoard={canManageBoard}
+              readOnly={readOnly}
+              onClose={() => setMenuOpen(false)}
+              onOpenCopyModal={() => setCopyOpen(true)}
+              onOpenTemplateModal={() => setTemplateOpen(true)}
+              onOpenShareModal={() => setShareOpen(true)}
+              onRequestCloseBoard={() => setCloseConfirmOpen(true)}
+              onRequestUpgrade={handleRequestUpgrade}
+            />
+          )}
+        </div>
+
+        <BoardBottomBar
+          workspaceId={workspace.id}
+          panels={panels}
+          isPublicRoute={effectivePublicRoute}
+          onToggleSwitcherModal={() => setSwitcherModalOpen(true)}
+          onTogglePinnedSwitcher={() =>
+            updatePanels(prev => ({ ...prev, pinnedSwitcher: !prev.pinnedSwitcher }))
+          }
+          onTogglePanel={handleTogglePanel}
+          onOpenWorkspaceViews={() => navigate(`/workspaces/${workspace.id}/views`)}
+        />
+      </div>
+
+      {!effectivePublicRoute && (
+        <>
+          <BoardShareModal
+            open={shareOpen}
+            board={board}
+            members={members}
+            workspaceMembers={workspaces.find(ws => ws.id === board.workspaceId) ?? null}
+            canManageBoard={canManageBoard}
+            onClose={() => setShareOpen(false)}
+          />
+
+          <BoardCopyModal
+            open={copyOpen}
+            board={board}
+            workspaces={workspaces}
+            onClose={() => setCopyOpen(false)}
+            onCopied={newBoardId => navigate(`/boards/${newBoardId}`)}
+          />
+
+          <BoardTemplateModal
+            open={templateOpen}
+            board={board}
+            workspace={workspace}
+            onClose={() => setTemplateOpen(false)}
+            onRequestUpgrade={handleRequestUpgrade}
+          />
+
+          <QuickBoardSwitcherModal
+            open={switcherModalOpen}
+            onClose={() => setSwitcherModalOpen(false)}
+            onSelectBoard={nextBoardId => {
+              setSwitcherModalOpen(false)
+              navigate(`/boards/${nextBoardId}`)
+            }}
+          />
+
+          <ConfirmDialog
+            open={closeConfirmOpen}
+            title={t('kanban.close.title')}
+            description={t('kanban.close.description')}
+            confirmLabel={t('kanban.close.confirm')}
+            cancelLabel={t('common.cancel')}
+            closeLabel={t('common.close')}
+            tone="danger"
+            loading={closingBoard}
+            onConfirm={() => void handleConfirmCloseBoard()}
+            onCancel={() => setCloseConfirmOpen(false)}
+          />
+        </>
+      )}
+
+      <Modal
+        open={Boolean(upgradeNotice)}
+        onClose={() => setUpgradeNotice(null)}
+        title={t('kanban.upgrade.title')}
+        closeLabel={t('common.close')}
+        size="sm"
+      >
+        <div className="tk-modal-stack">
+          {upgradeNotice && (
+            <>
+              <PlanBadge tier={upgradeNotice.requiredPlan} />
+              <p className="tk-dock-pane__hint">
+                {t('kanban.upgrade.description', {
+                  feature: upgradeNotice.featureName,
+                  plan: t(`plan.${upgradeNotice.requiredPlan}`)
+                })}
+              </p>
+              <div className="tk-board-drawer__item-row">
+                <Btn variant="secondary" onClick={() => setUpgradeNotice(null)}>
+                  {t('common.close')}
+                </Btn>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
     </div>
   )
 }
