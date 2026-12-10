@@ -1,0 +1,106 @@
+{
+  "solids": [
+    {
+      "id": "solid-midnight",
+      "name": "Medianoche",
+      "type": "solid",
+      "value": "#0f172a",
+      "textTone": "light"
+    },
+    {
+      "id": "solid-cobalt",
+      "name": "Cobalto",
+      "type": "solid",
+      "value": "#1d4ed8",
+      "textTone": "light"
+    },
+    {
+      "id": "solid-emerald",
+      "name": "Esmeralda",
+      "type": "solid",
+      "value": "#047857",
+      "textTone": "light"
+    },
+    {
+      "id": "solid-plum",
+      "name": "Ciruela",
+      "type": "solid",
+      "value": "#6d28d9",
+      "textTone": "light"
+    },
+    {
+      "id": "solid-terracotta",
+      "name": "Terracota",
+      "type": "solid",
+      "value": "#c2410c",
+      "textTone": "light"
+    },
+    {
+      "id": "solid-cloud",
+      "name": "Nube Clara",
+      "type": "solid",
+      "value": "#f1f5f9",
+      "textTone": "dark"
+    }
+  ],
+  "gradients": [
+    {
+      "id": "grad-ocean",
+      "name": "Océano Profundo",
+      "type": "gradient",
+      "value": "linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0284c7 100%)",
+      "textTone": "light"
+    },
+    {
+      "id": "grad-aurora",
+      "name": "Aurora Nórdica",
+      "type": "gradient",
+      "value": "linear-gradient(135deg, #064e3b 0%, #0d9488 55%, #38bdf8 100%)",
+      "textTone": "light"
+    },
+    {
+      "id": "grad-nebula",
+      "name": "Nebulosa Violeta",
+      "type": "gradient",
+      "value": "linear-gradient(135deg, #312e81 0%, #6d28d9 52%, #db2777 100%)",
+      "textTone": "light"
+    },
+    {
+      "id": "grad-sunset",
+      "name": "Atardecer Cálido",
+      "type": "gradient",
+      "value": "linear-gradient(135deg, #9a3412 0%, #ea580c 52%, #f59e0b 100%)",
+      "textTone": "light"
+    },
+    {
+      "id": "grad-slate-mist",
+      "name": "Niebla Ejecutiva",
+      "type": "gradient",
+      "value": "linear-gradient(135deg, #e2e8f0 0%, #f8fafc 55%, #dbeafe 100%)",
+      "textTone": "dark"
+    }
+  ],
+  "patterns": [
+    {
+      "id": "pat-grid-blueprint",
+      "name": "Plano Arquitectónico",
+      "type": "pattern",
+      "value": "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.16) 1px, transparent 0), linear-gradient(135deg, #0f172a 0%, #1e293b 100%)",
+      "textTone": "light"
+    },
+    {
+      "id": "pat-waves-minimal",
+      "name": "Ondas Minimalistas",
+      "type": "pattern",
+      "value": "repeating-linear-gradient(120deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 24px, transparent 24px, transparent 48px), linear-gradient(135deg, #1e3a8a 0%, #0369a1 100%)",
+      "textTone": "light"
+    },
+    {
+      "id": "pat-dots-paper",
+      "name": "Papel Punteado",
+      "type": "pattern",
+      "value": "radial-gradient(circle at 1px 1px, rgba(15,23,42,0.12) 1px, transparent 0), linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%)",
+      "textTone": "dark"
+    }
+  ]
+}

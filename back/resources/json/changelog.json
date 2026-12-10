@@ -1,0 +1,18 @@
+[
+  {
+    "versionTag": "1.0.0",
+    "titleEs": "Lanzamiento inicial de Todo Kanban",
+    "titleEn": "Initial release of Todo Kanban",
+    "summaryEs": "Espacios de trabajo colaborativos, tableros Kanban con listas personalizables, plantillas listas para usar y motor de planes flexibles.",
+    "summaryEn": "Collaborative workspaces, customizable Kanban boards, ready-to-use templates and a flexible plan engine.",
+    "publishedAt": "2026-12-10T00:00:00.000Z"
+  },
+  {
+    "versionTag": "1.0.1",
+    "titleEs": "Catálogo visual interno de fondos y stickers",
+    "titleEn": "Built-in visual catalog of backgrounds and stickers",
+    "summaryEs": "Personaliza cada tablero con gradientes, patrones minimalistas y stickers estáticos o animados sin dependencias externas.",
+    "summaryEn": "Customize every board with gradients, minimalist patterns and static or animated stickers with zero external dependencies.",
+    "publishedAt": "2026-12-10T01:00:00.000Z"
+  }
+]

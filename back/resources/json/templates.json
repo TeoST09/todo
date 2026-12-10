@@ -1,0 +1,338 @@
+[
+  {
+    "slug": "gestion-proyectos-agil",
+    "category": "project_management",
+    "title": "Gestión de Proyectos Ágil",
+    "description": "Organiza entregables, dependencias y hitos de equipo de principio a fin.",
+    "backgroundType": "gradient",
+    "backgroundValue": "linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%)",
+    "lists": [
+      {
+        "title": "Por priorizar",
+        "colorKey": "slate",
+        "cards": [
+          {
+            "title": "Definir alcance del trimestre Q3",
+            "description": "Recopilar objetivos de negocio, riesgos clave y métricas de éxito con stakeholders.",
+            "labels": ["Estrategia", "Alta prioridad"],
+            "checklist": ["Reunión de alineación", "Documento de hitos", "Aprobación final"]
+          },
+          {
+            "title": "Revisar matriz de riesgos y dependencias",
+            "description": "Identificar bloqueos entre equipos y definir planes de contingencia.",
+            "labels": ["Riesgo"]
+          }
+        ]
+      },
+      {
+        "title": "En planificación",
+        "colorKey": "blue",
+        "cards": [
+          {
+            "title": "Asignar responsables por entregable",
+            "description": "Balancear capacidad del equipo y fechas objetivo en el cronograma.",
+            "labels": ["Equipo"],
+            "checklist": ["Confirmar disponibilidad", "Actualizar fechas límite"]
+          }
+        ]
+      },
+      {
+        "title": "En progreso",
+        "colorKey": "amber",
+        "cards": [
+          {
+            "title": "Preparar demostración de avance semanal",
+            "description": "Consolidar métricas de progreso, decisiones tomadas y próximos pasos.",
+            "labels": ["Seguimiento"]
+          }
+        ]
+      },
+      {
+        "title": "Completado",
+        "colorKey": "emerald",
+        "cards": [
+          {
+            "title": "Kickoff inicial del proyecto",
+            "description": "Acta compartida con objetivos, roles y calendario de ceremonias.",
+            "labels": ["Hito"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "calendario-editorial-marketing",
+    "category": "marketing",
+    "title": "Campañas y Calendario de Marketing",
+    "description": "Coordina ideas, producción creativa, lanzamientos y análisis de campañas.",
+    "backgroundType": "gradient",
+    "backgroundValue": "linear-gradient(135deg, #4c1d95 0%, #7c3aed 50%, #ec4899 100%)",
+    "lists": [
+      {
+        "title": "Banco de ideas",
+        "colorKey": "violet",
+        "cards": [
+          {
+            "title": "Serie de casos de éxito de clientes",
+            "description": "Entrevistar a 3 equipos que redujeron tiempos de entrega usando el tablero.",
+            "labels": ["Contenido", "B2B"]
+          }
+        ]
+      },
+      {
+        "title": "Producción creativa",
+        "colorKey": "pink",
+        "cards": [
+          {
+            "title": "Landing de lanzamiento de temporada",
+            "description": "Redactar copy principal, beneficios medibles y piezas visuales.",
+            "labels": ["Campaña", "Diseño"],
+            "checklist": ["Borrador de copy", "Revisión de marca", "Aprobación legal"]
+          }
+        ]
+      },
+      {
+        "title": "Programado",
+        "colorKey": "blue",
+        "cards": [
+          {
+            "title": "Boletín mensual de novedades",
+            "description": "Resumen de mejoras, consejos de productividad y webinar de la semana.",
+            "labels": ["Email"]
+          }
+        ]
+      },
+      {
+        "title": "Publicado y medido",
+        "colorKey": "emerald",
+        "cards": [
+          {
+            "title": "Guía descargable de flujos Kanban",
+            "description": "Evaluar tasa de conversión y descargas orgánicas tras 14 días.",
+            "labels": ["SEO"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "embudo-comercial-ventas",
+    "category": "sales",
+    "title": "Embudo Comercial y Cuentas",
+    "description": "Visualiza prospectos, propuestas activas, negociaciones y cierres ganados.",
+    "backgroundType": "gradient",
+    "backgroundValue": "linear-gradient(135deg, #064e3b 0%, #059669 55%, #14b8a6 100%)",
+    "lists": [
+      {
+        "title": "Prospectos calificados",
+        "colorKey": "teal",
+        "cards": [
+          {
+            "title": "Grupo Horizonte — Plan Equipo (45 asientos)",
+            "description": "Solicitaron demostración enfocada en control de permisos y vistas múltiples.",
+            "labels": ["Enterprise", "Demo"]
+          }
+        ]
+      },
+      {
+        "title": "Diagnóstico y demo",
+        "colorKey": "blue",
+        "cards": [
+          {
+            "title": "Estudio Nómada — Migración de procesos",
+            "description": "Evaluar estructura actual de tableros y requisitos de automatización.",
+            "labels": ["Mid-Market"],
+            "checklist": ["Llamada de descubrimiento", "Enviar resumen técnico"]
+          }
+        ]
+      },
+      {
+        "title": "Propuesta enviada",
+        "colorKey": "amber",
+        "cards": [
+          {
+            "title": "Logística del Sur — Contrato anual",
+            "description": "Propuesta comercial con descuento anual y plan de acompañamiento.",
+            "labels": ["Negociación"]
+          }
+        ]
+      },
+      {
+        "title": "Cerrado ganado",
+        "colorKey": "emerald",
+        "cards": [
+          {
+            "title": "Clínica Central — Implementación inicial",
+            "description": "Traspaso al equipo de onboarding con agenda de capacitación.",
+            "labels": ["Ganado"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "sprint-desarrollo-software",
+    "category": "software_development",
+    "title": "Sprint de Desarrollo de Software",
+    "description": "Flujo técnico de backlog, desarrollo, revisión de código y liberación a producción.",
+    "backgroundType": "gradient",
+    "backgroundValue": "linear-gradient(135deg, #0f172a 0%, #1d4ed8 50%, #06b6d4 100%)",
+    "lists": [
+      {
+        "title": "Backlog del Sprint",
+        "colorKey": "slate",
+        "cards": [
+          {
+            "title": "Optimizar filtros compuestos en vista de tabla",
+            "description": "Permitir combinar etiquetas, miembros asignados y rango de fechas.",
+            "labels": ["Frontend", "Rendimiento"]
+          }
+        ]
+      },
+      {
+        "title": "En desarrollo",
+        "colorKey": "blue",
+        "cards": [
+          {
+            "title": "Exportación estructurada de reportes por tablero",
+            "description": "Generar archivo descargable con columnas configurables y fechas ISO.",
+            "labels": ["Backend"],
+            "checklist": ["Definir contrato", "Implementar pruebas", "Validar límites"]
+          }
+        ]
+      },
+      {
+        "title": "Revisión y QA",
+        "colorKey": "violet",
+        "cards": [
+          {
+            "title": "Atajos de teclado para mover tarjetas",
+            "description": "Verificar accesibilidad, foco visible y comportamiento con modal abierto.",
+            "labels": ["UX", "QA"]
+          }
+        ]
+      },
+      {
+        "title": "Desplegado",
+        "colorKey": "emerald",
+        "cards": [
+          {
+            "title": "Notificaciones en tiempo real por menciones",
+            "description": "Validado en staging y liberado con monitoreo activo.",
+            "labels": ["Release"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "planificacion-curso-educacion",
+    "category": "education",
+    "title": "Planificación Académica y Cursos",
+    "description": "Estructura módulos, entregas, lecturas y seguimiento de evaluaciones.",
+    "backgroundType": "gradient",
+    "backgroundValue": "linear-gradient(135deg, #1e293b 0%, #3b82f6 55%, #6366f1 100%)",
+    "lists": [
+      {
+        "title": "Temario y recursos",
+        "colorKey": "blue",
+        "cards": [
+          {
+            "title": "Unidad 1: Fundamentos y mapa conceptual",
+            "description": "Subir guía de estudio, lecturas base y rúbrica de evaluación.",
+            "labels": ["Material"]
+          }
+        ]
+      },
+      {
+        "title": "Actividades de la semana",
+        "colorKey": "amber",
+        "cards": [
+          {
+            "title": "Taller práctico en equipos",
+            "description": "Entregar documento colaborativo antes del viernes a las 18:00.",
+            "labels": ["Entrega"],
+            "checklist": ["Formar grupos", "Revisar consigna", "Subir entregable"]
+          }
+        ]
+      },
+      {
+        "title": "En revisión",
+        "colorKey": "violet",
+        "cards": [
+          {
+            "title": "Retroalimentación del primer parcial",
+            "description": "Publicar comentarios individuales y ejemplos de buenas prácticas.",
+            "labels": ["Evaluación"]
+          }
+        ]
+      },
+      {
+        "title": "Completado",
+        "colorKey": "emerald",
+        "cards": [
+          {
+            "title": "Sesión de bienvenida y cronograma",
+            "description": "Grabación disponible y calendario de fechas clave confirmado.",
+            "labels": ["Listo"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "organizacion-semanal-personal",
+    "category": "personal",
+    "title": "Productividad y Metas Personales",
+    "description": "Equilibra objetivos semanales, hábitos, compras y proyectos personales sin fricción.",
+    "backgroundType": "gradient",
+    "backgroundValue": "linear-gradient(135deg, #0f766e 0%, #0d9488 50%, #38bdf8 100%)",
+    "lists": [
+      {
+        "title": "Bandeja de pendientes",
+        "colorKey": "slate",
+        "cards": [
+          {
+            "title": "Renovar póliza y organizar documentos",
+            "description": "Comparar cobertura anual y archivar comprobantes digitales.",
+            "labels": ["Hogar"]
+          }
+        ]
+      },
+      {
+        "title": "Esta semana",
+        "colorKey": "teal",
+        "cards": [
+          {
+            "title": "Rutina de ejercicio (3 sesiones)",
+            "description": "Bloquear horarios en el planificador para lunes, miércoles y viernes.",
+            "labels": ["Salud"],
+            "checklist": ["Sesión lunes", "Sesión miércoles", "Sesión viernes"]
+          }
+        ]
+      },
+      {
+        "title": "En foco hoy",
+        "colorKey": "orange",
+        "cards": [
+          {
+            "title": "Leer 30 minutos del libro actual",
+            "description": "Tomar notas breves al terminar el capítulo.",
+            "labels": ["Hábito"]
+          }
+        ]
+      },
+      {
+        "title": "Logrado",
+        "colorKey": "emerald",
+        "cards": [
+          {
+            "title": "Presupuesto mensual actualizado",
+            "description": "Gastos fijos y meta de ahorro verificados.",
+            "labels": ["Finanzas"]
+          }
+        ]
+      }
+    ]
+  }
+]
