@@ -102,7 +102,8 @@ export const createErrorHandler = (logger: ErrorLogger = defaultErrorLogger) => 
           code: err.code,
           message: safeMessage,
           ...(safeDetails && safeDetails.length > 0 ? { details: safeDetails } : {}),
-          ...(err.requiredPlan ? { requiredPlan: err.requiredPlan } : {})
+          ...(err.requiredPlan ? { requiredPlan: err.requiredPlan } : {}),
+          ...(err.latestCard !== undefined ? { latestCard: err.latestCard } : {})
         }
       }
 

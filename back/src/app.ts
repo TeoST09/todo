@@ -9,10 +9,14 @@ import { loadAppConfig } from '@/config/env'
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler'
 import { createAuthRouter } from '@/routes/authRoutes'
 import { createBoardRouter } from '@/routes/boardRoutes'
+import { createCardExtrasRouter } from '@/routes/cardExtrasRoutes'
+import { createCardRouter } from '@/routes/cardRoutes'
+import { createListRouter } from '@/routes/listRoutes'
 import { createProfileRouter } from '@/routes/profileRoutes'
 import { createTemplateRouter } from '@/routes/templateRoutes'
 import { createWorkspaceRouter } from '@/routes/workspaceRoutes'
 import { resolveSafeBackgroundFile } from '@/services/boardService'
+import { resolveSafeStickerFile } from '@/services/cardExtrasService'
 import { getAllPlanLimits } from '@/services/planService'
 import { resolveSafeAvatarFile } from '@/services/profileService'
 import type {
@@ -128,6 +132,9 @@ export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express 
   })
 
   app.use('/api/auth', authRateLimiter, createAuthRouter({ config, pool: customPool }))
+  app.use('/api', createListRouter({ config, pool: customPool }))
+  app.use('/api', createCardRouter({ config, pool: customPool }))
+  app.use('/api', createCardExtrasRouter({ config, pool: customPool }))
   app.put('/api/me/password', authRateLimiter)
   app.put('/api/me/email', authRateLimiter)
   app.delete('/api/me', authRateLimiter)
@@ -198,6 +205,45 @@ export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express 
             statusCode: 404,
             code: 'BACKGROUND_NOT_FOUND',
             message: 'La imagen de fondo solicitada no fue encontrada.'
+          })
+        )
+        return
+      }
+
+      res.setHeader('Content-Type', resolved.contentType)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Cache-Control', 'public, max-age=86400')
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      res.setHeader('Content-Disposition', 'inline')
+      res.sendFile(resolved.filePath)
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  app.get('/api/uploads/stickers/:filename', async (req, res, next) => {
+    try {
+      const rawFilename = String(req.params.filename ?? '')
+      const resolved = resolveSafeStickerFile(rawFilename, config.uploadDir)
+      if (!resolved) {
+        next(
+          new AppError({
+            statusCode: 404,
+            code: 'STICKER_NOT_FOUND',
+            message: 'El sticker solicitado no fue encontrado.'
+          })
+        )
+        return
+      }
+
+      try {
+        await fs.access(resolved.filePath)
+      } catch {
+        next(
+          new AppError({
+            statusCode: 404,
+            code: 'STICKER_NOT_FOUND',
+            message: 'El sticker solicitado no fue encontrado.'
           })
         )
         return

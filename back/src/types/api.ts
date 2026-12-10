@@ -13,6 +13,7 @@ export interface AppErrorOptions {
   message: string
   details?: ValidationFieldError[]
   requiredPlan?: PlanTier
+  latestCard?: unknown
   isOperational?: boolean
 }
 
@@ -21,6 +22,7 @@ export interface ApiErrorBody {
   message: string
   details?: ValidationFieldError[]
   requiredPlan?: PlanTier
+  latestCard?: unknown
 }
 
 export interface ApiErrorResponse {

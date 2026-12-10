@@ -6,6 +6,7 @@ export class AppError extends Error {
   public readonly code: string
   public readonly details?: ValidationFieldError[]
   public readonly requiredPlan?: PlanTier
+  public readonly latestCard?: unknown
   public readonly isOperational: boolean
 
   constructor(options: AppErrorOptions) {
@@ -15,6 +16,7 @@ export class AppError extends Error {
     this.code = options.code ?? 'BUSINESS_ERROR'
     this.details = options.details
     this.requiredPlan = options.requiredPlan
+    this.latestCard = options.latestCard
     this.isOperational = options.isOperational ?? true
     Object.setPrototypeOf(this, new.target.prototype)
   }
