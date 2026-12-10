@@ -8,12 +8,16 @@ import type { Pool } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler'
 import { createAuthRouter } from '@/routes/authRoutes'
+import { createAutomationRouter } from '@/routes/automationRoutes'
 import { createBoardRouter } from '@/routes/boardRoutes'
 import { createCardExtrasRouter } from '@/routes/cardExtrasRoutes'
 import { createCardRouter } from '@/routes/cardRoutes'
+import { createImportExportRouter } from '@/routes/importExportRoutes'
 import { createListRouter } from '@/routes/listRoutes'
 import { createProfileRouter } from '@/routes/profileRoutes'
+import { createSearchRouter } from '@/routes/searchRoutes'
 import { createTemplateRouter } from '@/routes/templateRoutes'
+import { createViewsRouter } from '@/routes/viewsRoutes'
 import { createWorkspaceRouter } from '@/routes/workspaceRoutes'
 import { resolveSafeBackgroundFile } from '@/services/boardService'
 import { resolveSafeStickerFile } from '@/services/cardExtrasService'
@@ -135,6 +139,10 @@ export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express 
   app.use('/api', createListRouter({ config, pool: customPool }))
   app.use('/api', createCardRouter({ config, pool: customPool }))
   app.use('/api', createCardExtrasRouter({ config, pool: customPool }))
+  app.use('/api', createAutomationRouter({ config, pool: customPool }))
+  app.use('/api', createSearchRouter({ config, pool: customPool }))
+  app.use('/api', createViewsRouter({ config, pool: customPool }))
+  app.use('/api', createImportExportRouter({ config, pool: customPool }))
   app.put('/api/me/password', authRateLimiter)
   app.put('/api/me/email', authRateLimiter)
   app.delete('/api/me', authRateLimiter)

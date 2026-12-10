@@ -5,6 +5,7 @@ import type { PoolConnection, ResultSetHeader } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { getPool } from '@/db/pool'
 import { toIsoDateString } from '@/services/authService'
+import { triggerBoardAutomations } from '@/services/automationService'
 import {
   buildInPlaceholders,
   mapCardRowToSummary,
@@ -331,6 +332,18 @@ export const createCard = async (
       metadata: { listId, cardType: resolvedCardType }
     },
     pool
+  )
+
+  await triggerBoardAutomations(
+    {
+      boardId: list.board_id,
+      workspaceId: access.workspace.id,
+      triggerType: 'card_added_to_list',
+      cardId,
+      listId,
+      actorId: user.id
+    },
+    deps
   )
 
   const created = await getCardRowOrThrow(cardId, pool)
@@ -743,6 +756,20 @@ export const updateCard = async (
       },
       pool
     )
+
+    if (input.isDone) {
+      await triggerBoardAutomations(
+        {
+          boardId: existing.board_id,
+          workspaceId: access.workspace.id,
+          triggerType: 'card_marked_done',
+          cardId,
+          listId: existing.list_id,
+          actorId: user.id
+        },
+        deps
+      )
+    }
   }
 
   const updated = await getCardRowOrThrow(cardId, pool)
@@ -781,6 +808,8 @@ export const moveCard = async (
     ? await assertBoardWriteAccess(targetList.board_id, user, undefined, pool)
     : sourceAccess
 
+  let activityId: string
+  let updated: CardRecordRow
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
@@ -807,7 +836,7 @@ export const moveCard = async (
       previousPosition: Number(card.position)
     }
 
-    const activityId = await recordActivityLog(
+    activityId = await recordActivityLog(
       {
         workspaceId: targetAccess.workspace.id,
         boardId: targetList.board_id,
@@ -827,15 +856,28 @@ export const moveCard = async (
       connection
     )
 
-    const updated = await getCardRowOrThrow(cardId, connection)
+    updated = await getCardRowOrThrow(cardId, connection)
     await connection.commit()
-    return { card: mapCardRowToSummary(updated), activityId }
   } catch (err) {
     await connection.rollback()
     throw err
   } finally {
     connection.release()
   }
+
+  await triggerBoardAutomations(
+    {
+      boardId: targetList.board_id,
+      workspaceId: targetAccess.workspace.id,
+      triggerType: 'card_moved_to_list',
+      cardId,
+      listId: targetList.id,
+      actorId: user.id
+    },
+    deps
+  )
+
+  return { card: mapCardRowToSummary(updated), activityId }
 }
 
 export const copyCard = async (
@@ -1541,7 +1583,7 @@ export const assignLabelToCard = async (
 ): Promise<{ cardId: string; labelId: string; assigned: true }> => {
   const pool = deps?.pool ?? getPool()
   const card = await getCardRowOrThrow(cardId, pool)
-  await assertBoardWriteAccess(card.board_id, user, undefined, pool)
+  const access = await assertBoardWriteAccess(card.board_id, user, undefined, pool)
 
   const [labelRows] = await pool.execute<LabelRecordRow[]>(
     'SELECT id, board_id, name, color_key, created_at FROM labels WHERE id = ? LIMIT 1',
@@ -1567,6 +1609,19 @@ export const assignLabelToCard = async (
     cardId,
     labelId
   ])
+
+  await triggerBoardAutomations(
+    {
+      boardId: card.board_id,
+      workspaceId: access.workspace.id,
+      triggerType: 'card_label_added',
+      cardId,
+      listId: card.list_id,
+      labelId,
+      actorId: user.id
+    },
+    deps
+  )
 
   return { cardId, labelId, assigned: true }
 }
