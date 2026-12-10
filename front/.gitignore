@@ -11,5 +11,6 @@ build/
 .credentials/*
 !.credentials/.gitignore
 *.log
+*.tsbuildinfo
 .DS_Store
 Thumbs.db

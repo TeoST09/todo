@@ -1,0 +1,418 @@
+// Pantallas de autenticación
+.tk-auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tk-bg-canvas);
+  background-image: radial-gradient(
+    circle at top center,
+    var(--tk-brand-primary-soft) 0%,
+    transparent 52%
+  );
+}
+
+.tk-auth-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tk-space-4);
+  padding: var(--tk-space-4) var(--tk-space-6);
+
+  &__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--tk-space-2);
+  }
+}
+
+.tk-auth-control-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--tk-radius-md);
+  border: 1px solid var(--tk-border-subtle);
+  background-color: var(--tk-bg-surface);
+  color: var(--tk-text-secondary);
+  font-size: var(--tk-text-xs);
+  font-weight: 500;
+  box-shadow: var(--tk-shadow-sm);
+
+  &:hover {
+    border-color: var(--tk-border-default);
+    color: var(--tk-text-primary);
+  }
+}
+
+.tk-auth-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--tk-space-4);
+}
+
+.tk-auth-container {
+  width: 100%;
+  max-width: 448px;
+}
+
+.tk-auth-card {
+  &__header {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--tk-space-5);
+  }
+
+  &__title {
+    font-size: var(--tk-text-xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--tk-text-primary);
+  }
+
+  &__subtitle {
+    font-size: var(--tk-text-sm);
+    color: var(--tk-text-muted);
+    line-height: 1.5;
+  }
+
+  &__footer {
+    margin-top: var(--tk-space-5);
+    padding-top: var(--tk-space-4);
+    border-top: 1px solid var(--tk-border-subtle);
+    text-align: center;
+  }
+}
+
+.tk-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-4);
+}
+
+.tk-auth-password-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-2);
+}
+
+.tk-auth-inline-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tk-auth-provider-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-3);
+}
+
+.tk-auth-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tk-text-muted);
+  font-size: var(--tk-text-xs);
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background-color: var(--tk-border-subtle);
+  }
+
+  span {
+    padding: 0 var(--tk-space-3);
+  }
+}
+
+.tk-auth-switch {
+  font-size: var(--tk-text-sm);
+  color: var(--tk-text-muted);
+}
+
+.tk-auth-confirmation {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--tk-space-3);
+  padding: var(--tk-space-2) 0;
+
+  &__icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--tk-radius-full);
+    background-color: var(--tk-success-soft);
+    color: var(--tk-success);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+  }
+
+  &__title {
+    font-size: var(--tk-text-lg);
+    font-weight: 600;
+    color: var(--tk-text-primary);
+  }
+
+  &__description {
+    font-size: var(--tk-text-sm);
+    color: var(--tk-text-secondary);
+    line-height: 1.55;
+  }
+}
+
+.tk-password-rules {
+  padding: var(--tk-space-3);
+  border-radius: var(--tk-radius-md);
+  background-color: var(--tk-bg-surface-subtle);
+  border: 1px solid var(--tk-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-2);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--tk-space-2);
+  }
+
+  &__title {
+    font-size: var(--tk-text-xs);
+    font-weight: 600;
+    color: var(--tk-text-secondary);
+  }
+
+  &__meter {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  &__segment {
+    width: 18px;
+    height: 4px;
+    border-radius: var(--tk-radius-full);
+    background-color: var(--tk-border-default);
+
+    &--filled {
+      background-color: var(--tk-brand-primary);
+    }
+
+    &--valid {
+      background-color: var(--tk-success);
+    }
+  }
+
+  &__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px var(--tk-space-3);
+  }
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--tk-text-xs);
+    color: var(--tk-text-muted);
+
+    &--met {
+      color: var(--tk-success-text);
+      font-weight: 500;
+    }
+  }
+
+  &__icon {
+    flex-shrink: 0;
+    font-size: 0.85rem;
+  }
+}
+
+.tk-auth-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tk-space-4);
+  padding: var(--tk-space-4) var(--tk-space-6);
+  border-top: 1px solid var(--tk-border-subtle);
+  background-color: var(--tk-bg-surface);
+
+  &__tagline {
+    font-size: var(--tk-text-xs);
+    color: var(--tk-text-muted);
+  }
+}
+
+// Shell protegido inicial (Home)
+.tk-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tk-bg-canvas);
+}
+
+.tk-topbar {
+  min-height: var(--tk-topbar-height);
+  padding: var(--tk-space-2) var(--tk-space-6);
+  background-color: var(--tk-bg-surface);
+  border-bottom: 1px solid var(--tk-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tk-space-4);
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--tk-space-3);
+  }
+}
+
+.tk-shell-main {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--tk-space-8) var(--tk-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-6);
+}
+
+.tk-shell-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tk-space-4);
+
+  &__title {
+    font-size: var(--tk-text-2xl);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--tk-text-primary);
+  }
+
+  &__subtitle {
+    margin-top: 4px;
+    font-size: var(--tk-text-base);
+    color: var(--tk-text-muted);
+  }
+}
+
+.tk-home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tk-space-5);
+}
+
+.tk-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tk-space-3);
+  margin-bottom: var(--tk-space-3);
+
+  &__title {
+    font-size: var(--tk-text-md);
+    font-weight: 600;
+    color: var(--tk-text-primary);
+  }
+}
+
+.tk-section-subtitle {
+  margin-bottom: var(--tk-space-4);
+  font-size: var(--tk-text-sm);
+  color: var(--tk-text-muted);
+}
+
+.tk-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-3);
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--tk-space-3);
+    padding-bottom: var(--tk-space-3);
+    border-bottom: 1px solid var(--tk-border-subtle);
+
+    &:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    dt {
+      font-size: var(--tk-text-sm);
+      color: var(--tk-text-muted);
+    }
+
+    dd {
+      font-size: var(--tk-text-sm);
+      font-weight: 500;
+      color: var(--tk-text-primary);
+    }
+  }
+}
+
+.tk-pref-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tk-space-4);
+}
+
+.tk-pref-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &--inline {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__label {
+    font-size: var(--tk-text-xs);
+    font-weight: 600;
+    color: var(--tk-text-secondary);
+  }
+}
+
+@media (max-width: 768px) {
+  .tk-auth-topbar,
+  .tk-auth-footer,
+  .tk-topbar {
+    padding-left: var(--tk-space-4);
+    padding-right: var(--tk-space-4);
+    flex-wrap: wrap;
+  }
+
+  .tk-shell-main {
+    padding: var(--tk-space-6) var(--tk-space-4);
+  }
+
+  .tk-shell-hero {
+    flex-direction: column;
+  }
+
+  .tk-home-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tk-password-rules__list {
+    grid-template-columns: 1fr;
+  }
+
+  .tk-avatar-chip__name {
+    display: none;
+  }
+}
