@@ -1,11 +1,16 @@
+import fs from 'node:fs/promises'
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express, { type Express } from 'express'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
+import type { Pool } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler'
+import { createAuthRouter } from '@/routes/authRoutes'
+import { createProfileRouter } from '@/routes/profileRoutes'
 import { getAllPlanLimits } from '@/services/planService'
+import { resolveSafeAvatarFile } from '@/services/profileService'
 import type {
   ApiErrorResponse,
   ApiSuccessResponse,
@@ -18,8 +23,10 @@ import { getAppVersionString, loadStaticCatalogBundle } from '@/utils/jsonLoader
 
 const apiRateLimitWindowMs = 15 * 60 * 1000
 const apiRateLimitMaxRequests = 300
+const authRateLimitWindowMs = 15 * 60 * 1000
+const authRateLimitMaxRequests = 25
 
-export const createApp = (customConfig?: AppConfig): Express => {
+export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express => {
   const config = customConfig ?? loadAppConfig()
   const app = express()
 
@@ -65,6 +72,24 @@ export const createApp = (customConfig?: AppConfig): Express => {
     }
   })
 
+  const authRateLimiter = rateLimit({
+    windowMs: authRateLimitWindowMs,
+    max: authRateLimitMaxRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: req => req.method === 'GET' && req.path === '/providers',
+    handler: (_req, res) => {
+      const payload: ApiErrorResponse = {
+        ok: false,
+        error: {
+          code: 'AUTH_RATE_LIMIT_EXCEEDED',
+          message: 'Demasiados intentos de autenticación. Espera unos minutos e inténtalo de nuevo.'
+        }
+      }
+      res.status(429).json(payload)
+    }
+  })
+
   app.use('/api', apiRateLimiter)
 
   app.get('/api/health', (_req, res) => {
@@ -96,6 +121,51 @@ export const createApp = (customConfig?: AppConfig): Express => {
       }
     }
     res.status(200).json(payload)
+  })
+
+  app.use('/api/auth', authRateLimiter, createAuthRouter({ config, pool: customPool }))
+  app.put('/api/me/password', authRateLimiter)
+  app.put('/api/me/email', authRateLimiter)
+  app.delete('/api/me', authRateLimiter)
+  app.use('/api/me', createProfileRouter({ config, pool: customPool }))
+
+  app.get('/api/uploads/avatars/:filename', async (req, res, next) => {
+    try {
+      const rawFilename = String(req.params.filename ?? '')
+      const resolved = resolveSafeAvatarFile(rawFilename, config.uploadDir)
+      if (!resolved) {
+        next(
+          new AppError({
+            statusCode: 404,
+            code: 'AVATAR_NOT_FOUND',
+            message: 'La imagen solicitada no fue encontrada.'
+          })
+        )
+        return
+      }
+
+      try {
+        await fs.access(resolved.filePath)
+      } catch {
+        next(
+          new AppError({
+            statusCode: 404,
+            code: 'AVATAR_NOT_FOUND',
+            message: 'La imagen solicitada no fue encontrada.'
+          })
+        )
+        return
+      }
+
+      res.setHeader('Content-Type', resolved.contentType)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Cache-Control', 'public, max-age=86400')
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      res.setHeader('Content-Disposition', 'inline')
+      res.sendFile(resolved.filePath)
+    } catch (err) {
+      next(err)
+    }
   })
 
   app.use(notFoundHandler)
