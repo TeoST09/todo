@@ -9,6 +9,7 @@ import type {
   PasswordResetEmailParams
 } from '@/types/auth'
 import type { SmtpConfig } from '@/types/config'
+import type { WorkspaceInvitationEmailParams } from '@/types/workspace'
 import { escapeHtml } from '@/utils/security'
 
 const smtpSecurePort = 465
@@ -161,10 +162,57 @@ export const sendOutboundEmail = async (
   }
 }
 
+export const buildWorkspaceInvitationEmail = (
+  params: WorkspaceInvitationEmailParams
+): OutboundEmailInput => {
+  const safeWorkspace = escapeHtml(params.workspaceName)
+  const safeInviter = escapeHtml(params.inviterName)
+  const safeUrl = escapeHtml(params.inviteUrl)
+  const safeRole = escapeHtml(params.role)
+  const days = Math.max(1, Math.round(params.expiresDays))
+
+  const htmlBody = [
+    '<!DOCTYPE html>',
+    '<html lang="es">',
+    '<head><meta charset="utf-8" /><title>Invitación a espacio de trabajo</title></head>',
+    '<body style="margin:0;padding:24px;background-color:#f8fafc;font-family:Inter,Arial,sans-serif;color:#0f172a;">',
+    '<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;">',
+    `<h1 style="margin:0 0 16px;font-size:20px;color:#0f172a;">Te invitaron a ${safeWorkspace}</h1>`,
+    `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155;">${safeInviter} te invitó a unirte al espacio de trabajo <strong>${safeWorkspace}</strong> con el rol <strong>${safeRole}</strong>.</p>`,
+    `<p style="margin:0 0 24px;"><a href="${safeUrl}" style="display:inline-block;padding:12px 20px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Aceptar invitación</a></p>`,
+    `<p style="margin:0;font-size:13px;line-height:1.5;color:#64748b;">Esta invitación expirará en ${days} días.</p>`,
+    '</div>',
+    '</body>',
+    '</html>'
+  ].join('')
+
+  const textBody = [
+    `${params.inviterName} te invitó a unirte al espacio de trabajo "${params.workspaceName}" con el rol "${params.role}".`,
+    '',
+    `Abre el siguiente enlace para aceptar la invitación (válida por ${days} días):`,
+    params.inviteUrl
+  ].join('\n')
+
+  return {
+    to: params.to,
+    subject: `Invitación al espacio de trabajo ${params.workspaceName}`,
+    htmlBody,
+    textBody
+  }
+}
+
 export const sendPasswordResetEmail = async (
   params: PasswordResetEmailParams,
   deps?: EmailServiceDependencies
 ): Promise<OutboundEmailResult> => {
   const outboundInput = buildPasswordResetEmail(params)
+  return sendOutboundEmail(outboundInput, deps)
+}
+
+export const sendWorkspaceInvitationEmail = async (
+  params: WorkspaceInvitationEmailParams,
+  deps?: EmailServiceDependencies
+): Promise<OutboundEmailResult> => {
+  const outboundInput = buildWorkspaceInvitationEmail(params)
   return sendOutboundEmail(outboundInput, deps)
 }

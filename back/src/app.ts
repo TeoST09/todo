@@ -8,7 +8,11 @@ import type { Pool } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler'
 import { createAuthRouter } from '@/routes/authRoutes'
+import { createBoardRouter } from '@/routes/boardRoutes'
 import { createProfileRouter } from '@/routes/profileRoutes'
+import { createTemplateRouter } from '@/routes/templateRoutes'
+import { createWorkspaceRouter } from '@/routes/workspaceRoutes'
+import { resolveSafeBackgroundFile } from '@/services/boardService'
 import { getAllPlanLimits } from '@/services/planService'
 import { resolveSafeAvatarFile } from '@/services/profileService'
 import type {
@@ -128,6 +132,9 @@ export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express 
   app.put('/api/me/email', authRateLimiter)
   app.delete('/api/me', authRateLimiter)
   app.use('/api/me', createProfileRouter({ config, pool: customPool }))
+  app.use('/api/workspaces', createWorkspaceRouter({ config, pool: customPool }))
+  app.use('/api/boards', createBoardRouter({ config, pool: customPool }))
+  app.use('/api/templates', createTemplateRouter({ config, pool: customPool }))
 
   app.get('/api/uploads/avatars/:filename', async (req, res, next) => {
     try {
@@ -152,6 +159,45 @@ export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express 
             statusCode: 404,
             code: 'AVATAR_NOT_FOUND',
             message: 'La imagen solicitada no fue encontrada.'
+          })
+        )
+        return
+      }
+
+      res.setHeader('Content-Type', resolved.contentType)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Cache-Control', 'public, max-age=86400')
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      res.setHeader('Content-Disposition', 'inline')
+      res.sendFile(resolved.filePath)
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  app.get('/api/uploads/backgrounds/:filename', async (req, res, next) => {
+    try {
+      const rawFilename = String(req.params.filename ?? '')
+      const resolved = resolveSafeBackgroundFile(rawFilename, config.uploadDir)
+      if (!resolved) {
+        next(
+          new AppError({
+            statusCode: 404,
+            code: 'BACKGROUND_NOT_FOUND',
+            message: 'La imagen de fondo solicitada no fue encontrada.'
+          })
+        )
+        return
+      }
+
+      try {
+        await fs.access(resolved.filePath)
+      } catch {
+        next(
+          new AppError({
+            statusCode: 404,
+            code: 'BACKGROUND_NOT_FOUND',
+            message: 'La imagen de fondo solicitada no fue encontrada.'
           })
         )
         return

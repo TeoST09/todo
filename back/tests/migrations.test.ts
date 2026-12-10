@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { initialSchemaMigration } from '@/db/migrations/001_initial_schema'
+import { scope04IndexesMigration } from '@/db/migrations/002_scope04_indexes'
 import { allMigrations } from '@/db/migrations/index'
 import { loadStaticCatalogBundle } from '@/utils/jsonLoader'
 
@@ -88,6 +89,21 @@ describe('database migrations and static catalogs', () => {
       }
 
       seenTables.add(currentTable)
+    }
+  })
+
+  it('registra la migracion 002_scope04_indexes con indices compuestos validos sin punto y coma', () => {
+    expect(allMigrations).toEqual([initialSchemaMigration, scope04IndexesMigration])
+    expect(scope04IndexesMigration.id).toBe('002_scope04_indexes')
+    expect(scope04IndexesMigration.statements).toEqual([
+      'CREATE INDEX idx_boards_closed_at ON boards (is_closed, closed_at, updated_at)',
+      'CREATE INDEX idx_lists_board_archived ON lists (board_id, is_archived, archived_at)',
+      'CREATE INDEX idx_cards_board_archived ON cards (board_id, is_archived, archived_at)'
+    ])
+
+    for (const statement of scope04IndexesMigration.statements) {
+      expect(statement.trim().endsWith(';')).toBe(false)
+      expect(countChar(statement, '(')).toBe(countChar(statement, ')'))
     }
   })
 

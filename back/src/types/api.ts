@@ -1,6 +1,6 @@
 import type { AppEnvironment } from '@/types/config'
 import type { BackgroundSeedCatalog, ChangelogSeedItem, StickerSeedItem } from '@/types/db'
-import type { PlanLimits } from '@/types/plan'
+import type { PlanLimits, PlanTier } from '@/types/plan'
 
 export interface ValidationFieldError {
   field: string
@@ -12,6 +12,7 @@ export interface AppErrorOptions {
   code?: string
   message: string
   details?: ValidationFieldError[]
+  requiredPlan?: PlanTier
   isOperational?: boolean
 }
 
@@ -19,6 +20,7 @@ export interface ApiErrorBody {
   code: string
   message: string
   details?: ValidationFieldError[]
+  requiredPlan?: PlanTier
 }
 
 export interface ApiErrorResponse {

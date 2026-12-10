@@ -6,6 +6,14 @@ import type { MigrationRunResult } from '@/types/db'
 
 const validDatabaseNamePattern = /^[a-zA-Z0-9_]+$/
 
+const isDuplicateIndexError = (err: unknown): boolean => {
+  if (typeof err !== 'object' || err === null) {
+    return false
+  }
+  const dbErr = err as { code?: unknown; errno?: unknown }
+  return dbErr.code === 'ER_DUP_KEYNAME' || dbErr.errno === 1061
+}
+
 const ensureDatabaseExists = async (dbConfig: DatabaseConfig): Promise<void> => {
   if (!validDatabaseNamePattern.test(dbConfig.database)) {
     throw new Error('Nombre de base de datos inválido para migración')
@@ -69,7 +77,17 @@ export const runMigrations = async (dbConfig?: DatabaseConfig): Promise<Migratio
       }
 
       for (const statement of migration.statements) {
-        await connection.execute(statement)
+        try {
+          await connection.execute(statement)
+        } catch (err: unknown) {
+          if (
+            statement.trimStart().toUpperCase().startsWith('CREATE INDEX ') &&
+            isDuplicateIndexError(err)
+          ) {
+            continue
+          }
+          throw err
+        }
       }
 
       await connection.execute('INSERT IGNORE INTO schema_migrations (id, name) VALUES (?, ?)', [

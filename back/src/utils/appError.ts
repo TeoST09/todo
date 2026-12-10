@@ -1,9 +1,11 @@
 import type { AppErrorOptions, ValidationFieldError } from '@/types/api'
+import type { PlanTier } from '@/types/plan'
 
 export class AppError extends Error {
   public readonly statusCode: number
   public readonly code: string
   public readonly details?: ValidationFieldError[]
+  public readonly requiredPlan?: PlanTier
   public readonly isOperational: boolean
 
   constructor(options: AppErrorOptions) {
@@ -12,6 +14,7 @@ export class AppError extends Error {
     this.statusCode = options.statusCode ?? 400
     this.code = options.code ?? 'BUSINESS_ERROR'
     this.details = options.details
+    this.requiredPlan = options.requiredPlan
     this.isOperational = options.isOperational ?? true
     Object.setPrototypeOf(this, new.target.prototype)
   }
