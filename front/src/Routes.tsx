@@ -40,6 +40,15 @@ const AcceptInvitation = lazy(() =>
 const TemplatesIndex = lazy(() =>
   import('@/views/Templates/Index').then(module => ({ default: module.TemplatesIndex }))
 )
+const SearchIndex = lazy(() =>
+  import('@/views/Search/Index').then(module => ({ default: module.SearchIndex }))
+)
+const MyCardsIndex = lazy(() =>
+  import('@/views/MyCards/Index').then(module => ({ default: module.MyCardsIndex }))
+)
+const WorkspaceViewsIndex = lazy(() =>
+  import('@/views/Workspaces/Views').then(module => ({ default: module.WorkspaceViewsIndex }))
+)
 
 const SectionPlaceholder = () => {
   const { t } = useTranslate()
@@ -144,12 +153,13 @@ export const AppRoutes = () => {
           <Route path="/templates" element={<TemplatesIndex />} />
           <Route path="/workspaces/:workspaceId/members" element={<WorkspaceMembers />} />
           <Route path="/workspaces/:workspaceId/settings" element={<WorkspaceSettings />} />
-          <Route path="/workspaces/:workspaceId/views" element={<SectionPlaceholder />} />
+          <Route path="/workspaces/:workspaceId/views" element={<WorkspaceViewsIndex />} />
+          <Route path="/search" element={<SearchIndex />} />
           <Route path="/invitations/accept" element={<AcceptInvitation />} />
           <Route path="/settings" element={<SectionPlaceholder />} />
           <Route path="/settings/profile" element={<SectionPlaceholder />} />
           <Route path="/settings/activity" element={<SectionPlaceholder />} />
-          <Route path="/my-cards" element={<SectionPlaceholder />} />
+          <Route path="/my-cards" element={<MyCardsIndex />} />
           <Route path="/admin" element={<SectionPlaceholder />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

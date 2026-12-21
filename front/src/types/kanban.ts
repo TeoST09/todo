@@ -556,6 +556,7 @@ export interface CreateCardPayload {
   cardType?: CardType
   linkUrl?: string | null
   position?: number
+  dueDate?: string | null
 }
 
 export interface CreateCardFromTemplatePayload {
@@ -764,11 +765,18 @@ export interface KanbanSliceState {
   pendingListReorderRollbacks: Record<string, PendingListReorderRollback>
 }
 
+export type BoardDueFilter = 'all' | 'overdue' | 'today' | 'week' | 'none'
+
+export type BoardActivityWindow = 'all' | '24h' | '7d' | '30d'
+
 export interface KanbanBoardFilterState {
   query: string
   labelId: string | null
+  memberId: string | null
+  dueFilter: BoardDueFilter
+  activityWindow: BoardActivityWindow
+  onlyMine: boolean
   onlyTemplates: boolean
-  onlyOverdue: boolean
 }
 
 export interface PremiumListColorOption {

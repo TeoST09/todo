@@ -406,7 +406,8 @@ export const createKanbanCard = createAsyncThunk<CardApiData, CreateCardPayload,
           title: payload.title,
           cardType: payload.cardType,
           linkUrl: payload.linkUrl,
-          position: payload.position
+          position: payload.position,
+          dueDate: payload.dueDate
         }
       )
       return response.data.data

@@ -38,6 +38,9 @@ export const BoardHeader = ({
   const bg = resolveBoardBackground(board.backgroundType, board.backgroundValue)
   const isLightSurface = bg.textTone === 'dark'
   const hasPremiumViews = isPlanAtLeast(workspace.planTier, 'premium')
+  const hadPremiumViews =
+    workspace.previousPlanTier !== null && isPlanAtLeast(workspace.previousPlanTier, 'premium')
+  const canOpenPremiumViews = hasPremiumViews || hadPremiumViews
 
   useEffect(() => {
     setDraftTitle(board.title)
@@ -72,7 +75,7 @@ export const BoardHeader = ({
   }
 
   const handleViewClick = (viewId: BoardViewTab, isPremium: boolean) => {
-    if (isPremium && !hasPremiumViews) {
+    if (isPremium && !canOpenPremiumViews) {
       onRequestUpgrade(t(`kanban.view.${viewId}`), 'premium')
       return
     }

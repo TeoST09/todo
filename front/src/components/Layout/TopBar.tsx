@@ -6,6 +6,7 @@ import {
   FiCheckSquare,
   FiCommand,
   FiCompass,
+  FiCreditCard,
   FiFolderPlus,
   FiGift,
   FiHelpCircle,
@@ -29,8 +30,15 @@ import logoUrl from '@/resources/img/logo.svg'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
 import { setTheme } from '@/store/slices/uiSlice'
 import { setMobileSidebarOpen } from '@/store/slices/workspaceSlice'
+import type { ApiSuccessEnvelope } from '@/types/auth'
 import type { DropdownItem } from '@/types/components'
+import type {
+  GlobalSearchBoardHit,
+  GlobalSearchCardHit,
+  GlobalSearchResponse
+} from '@/types/viewsAndSearch'
 import type { TopBarProps } from '@/types/workspace'
+import { api, isRequestCanceled } from '@/utils/api'
 import { resolveBoardBackground } from '@/utils/backgrounds'
 import { getUserInitials } from '@/utils/mixins'
 
@@ -67,6 +75,10 @@ export const TopBar = ({
 
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
+  const [quickSearchLoading, setQuickSearchLoading] = useState(false)
+  const [quickSearchBoards, setQuickSearchBoards] = useState<GlobalSearchBoardHit[]>([])
+  const [quickSearchCards, setQuickSearchCards] = useState<GlobalSearchCardHit[]>([])
+  const [hasQuickSearchResponse, setHasQuickSearchResponse] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const searchContainerRef = useRef<HTMLDivElement | null>(null)
@@ -105,7 +117,52 @@ export const TopBar = ({
     }
   }, [shortcutsEnabled])
 
-  const searchMatches = useMemo(() => {
+  useEffect(() => {
+    const trimmed = searchQuery.trim()
+    if (!trimmed) {
+      setQuickSearchLoading(false)
+      setQuickSearchBoards([])
+      setQuickSearchCards([])
+      setHasQuickSearchResponse(false)
+      return
+    }
+
+    const controller = new AbortController()
+    setQuickSearchLoading(true)
+    const timer = window.setTimeout(() => {
+      api
+        .get<ApiSuccessEnvelope<GlobalSearchResponse>>('/search', {
+          params: { q: trimmed, limit: 6 },
+          signal: controller.signal
+        })
+        .then(response => {
+          if (controller.signal.aborted) {
+            return
+          }
+          const payload = response.data?.data
+          setQuickSearchBoards(Array.isArray(payload?.boards) ? payload.boards : [])
+          setQuickSearchCards(Array.isArray(payload?.cards) ? payload.cards : [])
+          setHasQuickSearchResponse(true)
+          setQuickSearchLoading(false)
+        })
+        .catch(error => {
+          if (isRequestCanceled(error) || controller.signal.aborted) {
+            return
+          }
+          setQuickSearchBoards([])
+          setQuickSearchCards([])
+          setHasQuickSearchResponse(true)
+          setQuickSearchLoading(false)
+        })
+    }, 250)
+
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [searchQuery])
+
+  const localBoardMatches = useMemo(() => {
     const normalized = searchQuery.trim().toLowerCase()
     if (!normalized) {
       return []
@@ -115,11 +172,23 @@ export const TopBar = ({
       .flatMap(workspace =>
         workspace.boards
           .filter(board => !board.isClosed)
-          .map(board => ({ board, workspaceName: workspace.name }))
+          .map(board => ({
+            id: board.id,
+            workspaceId: workspace.id,
+            workspaceName: workspace.name,
+            title: board.title,
+            description: board.description,
+            visibility: board.visibility,
+            backgroundType: board.backgroundType,
+            backgroundValue: board.backgroundValue,
+            isClosed: board.isClosed,
+            updatedAt: board.updatedAt,
+            isStarred: board.isStarred
+          }))
       )
       .filter(
         item =>
-          item.board.title.toLowerCase().includes(normalized) ||
+          item.title.toLowerCase().includes(normalized) ||
           item.workspaceName.toLowerCase().includes(normalized)
       )
       .slice(0, 6)
@@ -235,6 +304,25 @@ export const TopBar = ({
   const displayName = user?.fullName ?? t('brand.name')
   const initials = getUserInitials(displayName)
   const showSearchResults = searchFocused && searchQuery.trim().length > 0
+  const displayedBoards = hasQuickSearchResponse ? quickSearchBoards : localBoardMatches
+  const displayedCards = hasQuickSearchResponse ? quickSearchCards : []
+  const starredBoardIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const workspace of workspaces) {
+      for (const board of workspace.boards) {
+        if (board.isStarred) {
+          ids.add(board.id)
+        }
+      }
+    }
+    return ids
+  }, [workspaces])
+
+  const openAdvancedSearch = () => {
+    const encoded = encodeURIComponent(searchQuery.trim())
+    setSearchFocused(false)
+    navigate(encoded ? `/search?q=${encoded}` : '/search')
+  }
 
   return (
     <header className="tk-app-topbar">
@@ -282,10 +370,9 @@ export const TopBar = ({
             if (event.key === 'Escape') {
               setSearchFocused(false)
               searchInputRef.current?.blur()
-            } else if (event.key === 'Enter' && searchMatches[0]) {
-              setSearchFocused(false)
-              setSearchQuery('')
-              navigate(`/boards/${searchMatches[0].board.id}`)
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              openAdvancedSearch()
             }
           }}
         />
@@ -295,60 +382,104 @@ export const TopBar = ({
 
         {showSearchResults && (
           <div className="tk-search-popover" role="region" aria-label={t('topbar.searchAria')}>
-            {searchMatches.length === 0 ? (
+            {quickSearchLoading && !hasQuickSearchResponse && (
+              <p className="tk-search-popover__status">{t('common.loading')}</p>
+            )}
+
+            {displayedBoards.length === 0 && displayedCards.length === 0 && !quickSearchLoading ? (
               <p className="tk-search-popover__empty">{t('topbar.searchNoMatches')}</p>
             ) : (
-              <ul className="tk-search-popover__list">
-                {searchMatches.map(item => {
-                  const bg = resolveBoardBackground(
-                    item.board.backgroundType,
-                    item.board.backgroundValue
-                  )
-                  return (
-                    <li key={item.board.id}>
-                      <button
-                        type="button"
-                        className="tk-search-popover__item"
-                        onClick={() => {
-                          setSearchFocused(false)
-                          setSearchQuery('')
-                          navigate(`/boards/${item.board.id}`)
-                        }}
-                      >
-                        <span
-                          className={`tk-search-popover__thumb ${bg.className}`}
-                          aria-hidden="true"
-                        >
-                          {bg.imageUrl && (
-                            <img
-                              src={bg.imageUrl}
-                              alt=""
-                              className="tk-search-popover__thumb-img"
-                            />
-                          )}
-                        </span>
-                        <span className="tk-search-popover__meta">
-                          <span className="tk-search-popover__title">{item.board.title}</span>
-                          <span className="tk-search-popover__ws">{item.workspaceName}</span>
-                        </span>
-                        {item.board.isStarred && (
-                          <FiStar className="tk-search-popover__star" aria-hidden="true" />
-                        )}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+              <>
+                {displayedBoards.length > 0 && (
+                  <div className="tk-search-popover__section">
+                    <div className="tk-search-popover__section-title">
+                      {t('topbar.searchBoardsSection')}
+                    </div>
+                    <ul className="tk-search-popover__list">
+                      {displayedBoards.map(boardHit => {
+                        const bg = resolveBoardBackground(
+                          boardHit.backgroundType,
+                          boardHit.backgroundValue
+                        )
+                        return (
+                          <li key={boardHit.id}>
+                            <button
+                              type="button"
+                              className="tk-search-popover__item"
+                              onClick={() => {
+                                setSearchFocused(false)
+                                setSearchQuery('')
+                                navigate(`/boards/${boardHit.id}`)
+                              }}
+                            >
+                              <span
+                                className={`tk-search-popover__thumb ${bg.className}`}
+                                aria-hidden="true"
+                              >
+                                {bg.imageUrl && (
+                                  <img
+                                    src={bg.imageUrl}
+                                    alt=""
+                                    className="tk-search-popover__thumb-img"
+                                  />
+                                )}
+                              </span>
+                              <span className="tk-search-popover__meta">
+                                <span className="tk-search-popover__title">{boardHit.title}</span>
+                                <span className="tk-search-popover__ws">
+                                  {boardHit.workspaceName}
+                                </span>
+                              </span>
+                              {starredBoardIds.has(boardHit.id) && (
+                                <FiStar className="tk-search-popover__star" aria-hidden="true" />
+                              )}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {displayedCards.length > 0 && (
+                  <div className="tk-search-popover__section">
+                    <div className="tk-search-popover__section-title">
+                      {t('topbar.searchCardsSection')}
+                    </div>
+                    <ul className="tk-search-popover__list">
+                      {displayedCards.map(cardHit => (
+                        <li key={cardHit.id}>
+                          <button
+                            type="button"
+                            className="tk-search-popover__item"
+                            onClick={() => {
+                              setSearchFocused(false)
+                              setSearchQuery('')
+                              navigate(`/boards/${cardHit.boardId}/cards/${cardHit.id}`)
+                            }}
+                          >
+                            <span className="tk-search-popover__card-icon" aria-hidden="true">
+                              <FiCreditCard />
+                            </span>
+                            <span className="tk-search-popover__meta">
+                              <span className="tk-search-popover__title">{cardHit.title}</span>
+                              <span className="tk-search-popover__ws">
+                                {`${cardHit.boardTitle} · ${cardHit.listTitle}`}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
             )}
 
             <button
               type="button"
               className="tk-search-popover__advanced"
-              onClick={() => {
-                const encoded = encodeURIComponent(searchQuery.trim())
-                setSearchFocused(false)
-                navigate(`/boards?search=${encoded}`)
-              }}
+              onClick={openAdvancedSearch}
             >
               {t('topbar.searchAdvanced')}
             </button>

@@ -59,6 +59,12 @@ import { KanbanCardPreview } from '@/components/Kanban/KanbanCardPreview'
 import { KanbanListColumn } from '@/components/Kanban/KanbanListColumn'
 import { PinnedBoardSwitcher } from '@/components/Kanban/PinnedBoardSwitcher'
 import { QuickBoardSwitcherModal } from '@/components/Layout/QuickBoardSwitcherModal'
+import { BoardCalendarView } from '@/components/Views/BoardCalendarView'
+import { BoardDashboardView } from '@/components/Views/BoardDashboardView'
+import { BoardFilterBar } from '@/components/Views/BoardFilterBar'
+import { BoardMapView } from '@/components/Views/BoardMapView'
+import { BoardTableView } from '@/components/Views/BoardTableView'
+import { BoardTimelineView } from '@/components/Views/BoardTimelineView'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
 import {
   applyCardSummaryPatch,
@@ -72,6 +78,7 @@ import {
   archiveKanbanCard,
   clearKanbanState,
   closeKanbanBoard,
+  createKanbanCard,
   createKanbanList,
   fetchKanbanBoard,
   moveKanbanCard,
@@ -80,6 +87,7 @@ import {
   undoKanbanActivity,
   updateKanbanBoard
 } from '@/store/slices/kanbanSlice'
+import { clearBoardViewState, fetchBoardView } from '@/store/slices/viewsAndSearchSlice'
 import { fetchWorkspaces } from '@/store/slices/workspaceSlice'
 import type {
   CardAddPopoverTab,
@@ -107,17 +115,36 @@ import type {
   UpgradeNoticeState
 } from '@/types/kanban'
 import type { PlanTier } from '@/types/ui'
+import type {
+  CalendarDisplayMode,
+  CalendarViewData,
+  DashboardViewData,
+  MapViewData,
+  TableViewData,
+  TimelineViewData
+} from '@/types/viewsAndSearch'
 import type { BoardVisibility } from '@/types/workspace'
 import { recordRecentBoardVisit, resolveBoardBackground } from '@/utils/backgrounds'
 import { resolveCardDropTarget } from '@/utils/kanbanOrdering'
-import { stepPaneWidth } from '@/utils/kanbanPalette'
+import { isPlanAtLeast, stepPaneWidth } from '@/utils/kanbanPalette'
 import {
+  getDefaultBoardFilters,
   getDefaultBoardPanelPreferences,
+  readBoardActiveViewPref,
+  readBoardFiltersPref,
   readBoardListIdsPref,
   readBoardPanelsPref,
+  writeBoardActiveViewPref,
+  writeBoardFiltersPref,
   writeBoardListIdsPref,
   writeBoardPanelsPref
 } from '@/utils/storage'
+import {
+  buildLocalBoardViewData,
+  countActiveBoardFilters,
+  getCalendarRangeParams,
+  matchesBoardCardFilters
+} from '@/utils/viewsAndSearchHelpers'
 
 const noop = () => undefined
 
@@ -160,21 +187,25 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const openCardId = useAppSelector(state => state.cardDetail.card?.id ?? null)
   const openCardHasVoted = useAppSelector(state => state.cardDetail.card?.hasVoted ?? false)
   const openCardIsWatched = useAppSelector(state => state.cardDetail.card?.isWatched ?? false)
+  const boardView = useAppSelector(state => state.viewsAndSearch.boardView)
+  const boardViewLoading = useAppSelector(state => state.viewsAndSearch.boardViewLoading)
+  const boardViewError = useAppSelector(state => state.viewsAndSearch.boardViewError)
+  const boardViewUpgradeRequired = useAppSelector(
+    state => state.viewsAndSearch.boardViewUpgradeRequired
+  )
 
   const effectivePublicRoute = isPublicRoute || Boolean(shareToken)
   const boardScopeId = board?.id ?? boardId ?? shareToken ?? 'public'
 
   const [activeView, setActiveView] = useState<BoardViewTab>('kanban')
+  const [calendarDate, setCalendarDate] = useState(() => new Date())
+  const [calendarDisplayMode, setCalendarDisplayMode] = useState<CalendarDisplayMode>('month')
+  const [calendarRefreshKey, setCalendarRefreshKey] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuSection, setMenuSection] = useState<BoardMenuSection>('root')
   const [automationPreset, setAutomationPreset] = useState<string | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
-  const [filters, setFilters] = useState<KanbanBoardFilterState>({
-    query: '',
-    labelId: null,
-    onlyTemplates: false,
-    onlyOverdue: false
-  })
+  const [filters, setFilters] = useState<KanbanBoardFilterState>(getDefaultBoardFilters)
   const [shareOpen, setShareOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [templateOpen, setTemplateOpen] = useState(false)
@@ -232,6 +263,9 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     }
   }, [boardId, dispatch, effectivePublicRoute, shareToken])
 
+  const workspacePlanTier = workspace?.planTier ?? null
+  const workspacePreviousPlanTier = workspace?.previousPlanTier ?? null
+
   useEffect(() => {
     if (!board?.id) {
       return
@@ -239,7 +273,63 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     setCollapsedListIds(readBoardListIdsPref('collapsedLists', user?.id, board.id))
     setPinnedListIds(readBoardListIdsPref('pinnedLists', user?.id, board.id))
     setPanels(readBoardPanelsPref(user?.id, board.id))
-  }, [board?.id, user?.id])
+    setFilters(readBoardFiltersPref(user?.id, board.id))
+
+    if (effectivePublicRoute) {
+      setActiveView('kanban')
+      return
+    }
+
+    const savedView = readBoardActiveViewPref(user?.id, board.id)
+    const canOpenSavedPremium =
+      workspacePlanTier !== null &&
+      (isPlanAtLeast(workspacePlanTier, 'premium') ||
+        (workspacePreviousPlanTier !== null && isPlanAtLeast(workspacePreviousPlanTier, 'premium')))
+    if (savedView !== 'kanban' && !canOpenSavedPremium) {
+      setActiveView('kanban')
+      writeBoardActiveViewPref(user?.id, board.id, 'kanban')
+    } else {
+      setActiveView(savedView)
+    }
+  }, [board?.id, effectivePublicRoute, user?.id, workspacePlanTier, workspacePreviousPlanTier])
+
+  useEffect(
+    () => () => {
+      dispatch(clearBoardViewState())
+    },
+    [activeView, board?.id, dispatch, effectivePublicRoute]
+  )
+
+  useEffect(() => {
+    if (!board?.id || activeView === 'kanban' || effectivePublicRoute) {
+      dispatch(clearBoardViewState())
+      return
+    }
+    if (calendarRefreshKey < 0) {
+      return
+    }
+    const range =
+      activeView === 'calendar' ? getCalendarRangeParams(calendarDate, calendarDisplayMode) : {}
+    const request = dispatch(
+      fetchBoardView({
+        boardId: board.id,
+        viewType: activeView,
+        from: range.from,
+        to: range.to
+      })
+    )
+    return () => {
+      request.abort()
+    }
+  }, [
+    activeView,
+    board?.id,
+    calendarDate,
+    calendarDisplayMode,
+    calendarRefreshKey,
+    dispatch,
+    effectivePublicRoute
+  ])
 
   useEffect(() => {
     if (board && user?.id && !effectivePublicRoute) {
@@ -1098,22 +1188,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     }
   }
 
-  const activeFiltersCount = useMemo(() => {
-    let count = 0
-    if (filters.query.trim()) {
-      count += 1
-    }
-    if (filters.labelId) {
-      count += 1
-    }
-    if (filters.onlyTemplates) {
-      count += 1
-    }
-    if (filters.onlyOverdue) {
-      count += 1
-    }
-    return count
-  }, [filters])
+  const activeFiltersCount = useMemo(() => countActiveBoardFilters(filters), [filters])
 
   const labelsById: BoardLabelMap = useMemo(
     () =>
@@ -1137,33 +1212,37 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     if (activeFiltersCount === 0) {
       return null
     }
-    const queryLower = filters.query.trim().toLowerCase()
-    const now = Date.now()
+    const nowMs = Date.now()
+    const currentUserId = user?.id ?? null
     const map = new Map<string, BoardFullCardItem[]>()
 
     for (const list of lists) {
-      const visible = list.cards.filter(card => {
-        if (queryLower && !card.title.toLowerCase().includes(queryLower)) {
-          return false
-        }
-        if (filters.labelId && !card.labelIds.includes(filters.labelId)) {
-          return false
-        }
-        if (filters.onlyTemplates && card.cardType !== 'template') {
-          return false
-        }
-        if (filters.onlyOverdue) {
-          if (!card.dueDate || card.isDone || new Date(card.dueDate).getTime() >= now) {
-            return false
-          }
-        }
-        return true
-      })
+      const visible = list.cards.filter(card =>
+        matchesBoardCardFilters({
+          card,
+          filters,
+          currentUserId,
+          nowMs
+        })
+      )
       map.set(list.id, visible)
     }
 
     return map
-  }, [activeFiltersCount, filters, lists])
+  }, [activeFiltersCount, filters, lists, user?.id])
+
+  const filteredCardIds = useMemo(() => {
+    if (!filteredCardsByListId) {
+      return null
+    }
+    const ids = new Set<string>()
+    for (const listCards of filteredCardsByListId.values()) {
+      for (const card of listCards) {
+        ids.add(card.id)
+      }
+    }
+    return ids
+  }, [filteredCardsByListId])
 
   const listIds = useMemo(() => lists.map(list => list.id), [lists])
 
@@ -1186,6 +1265,132 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     }
     return null
   }, [activeDrag, lists])
+
+  const effectiveCanWrite = Boolean(
+    board && canWrite && !readOnly && !board.isClosed && !effectivePublicRoute
+  )
+
+  const handleSelectView = useCallback(
+    (nextView: BoardViewTab) => {
+      setActiveView(nextView)
+      if (!effectivePublicRoute && board?.id) {
+        writeBoardActiveViewPref(user?.id, board.id, nextView)
+      }
+    },
+    [board?.id, effectivePublicRoute, user?.id]
+  )
+
+  const handleChangeFilters = useCallback(
+    (nextFilters: KanbanBoardFilterState) => {
+      setFilters(nextFilters)
+      if (board?.id) {
+        writeBoardFiltersPref(user?.id, board.id, nextFilters)
+      }
+    },
+    [board?.id, user?.id]
+  )
+
+  const handleClearFilters = useCallback(() => {
+    const reset = getDefaultBoardFilters()
+    setFilters(reset)
+    if (board?.id) {
+      writeBoardFiltersPref(user?.id, board.id, reset)
+    }
+  }, [board?.id, user?.id])
+
+  const handleNavigateCalendarPeriod = useCallback(
+    (direction: -1 | 1) => {
+      setCalendarDate(prev => {
+        const next = new Date(prev)
+        if (calendarDisplayMode === 'week') {
+          next.setDate(next.getDate() + direction * 7)
+        } else {
+          next.setMonth(next.getMonth() + direction)
+        }
+        return next
+      })
+    },
+    [calendarDisplayMode]
+  )
+
+  const handleResetCalendarToday = useCallback(() => {
+    setCalendarDate(new Date())
+  }, [])
+
+  const refreshActiveCalendarView = useCallback(() => {
+    if (effectivePublicRoute || activeView !== 'calendar' || !board?.id) {
+      return
+    }
+    setCalendarRefreshKey(prev => prev + 1)
+  }, [activeView, board?.id, effectivePublicRoute])
+
+  const handleCalendarCreateCard = useCallback(
+    async (listId: string, title: string, dueDateIso: string) => {
+      if (!effectiveCanWrite) {
+        return
+      }
+      const result = await dispatch(
+        createKanbanCard({
+          listId,
+          title,
+          dueDate: dueDateIso
+        })
+      )
+      if (createKanbanCard.fulfilled.match(result)) {
+        toast.success(t('kanban.toast.cardCreated'))
+        refreshActiveCalendarView()
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    },
+    [dispatch, effectiveCanWrite, refreshActiveCalendarView, t]
+  )
+
+  const handleCalendarMoveDueDate = useCallback(
+    async (cardIdToMove: string, nextDueDateIso: string) => {
+      if (!effectiveCanWrite) {
+        return
+      }
+      const result = await dispatch(
+        updateCardDetail({
+          cardId: cardIdToMove,
+          dueDate: nextDueDateIso
+        })
+      )
+      if (updateCardDetail.fulfilled.match(result)) {
+        refreshActiveCalendarView()
+      } else {
+        toast.error(result.payload?.message ?? t('errors.generic'))
+      }
+    },
+    [dispatch, effectiveCanWrite, refreshActiveCalendarView, t]
+  )
+
+  const resolvedViewData = useMemo(() => {
+    if (activeView === 'kanban' || !board) {
+      return null
+    }
+    if (
+      !effectivePublicRoute &&
+      boardView &&
+      boardView.viewType === activeView &&
+      boardView.boardId === board.id
+    ) {
+      return boardView.data
+    }
+    if (effectivePublicRoute) {
+      return buildLocalBoardViewData(
+        activeView,
+        board.id,
+        board.title,
+        lists,
+        labels,
+        customFields,
+        members
+      )
+    }
+    return null
+  }, [activeView, board, boardView, customFields, effectivePublicRoute, labels, lists, members])
 
   if (loading) {
     return (
@@ -1221,7 +1426,20 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   }
 
   const bg = resolveBoardBackground(board.backgroundType, board.backgroundValue)
-  const effectiveCanWrite = canWrite && !readOnly && !board.isClosed && !effectivePublicRoute
+
+  const resolvedViewAccessMode =
+    effectivePublicRoute || !effectiveCanWrite
+      ? 'read_only'
+      : (boardView?.accessMode ??
+        (isPlanAtLeast(workspace.planTier, 'premium') ? 'full' : 'read_only'))
+  const isDowngradeReadOnly =
+    !effectivePublicRoute &&
+    !boardViewUpgradeRequired &&
+    (boardView?.accessMode === 'read_only' ||
+      (!isPlanAtLeast(workspace.planTier, 'premium') &&
+        workspace.previousPlanTier !== null &&
+        workspace.previousPlanTier !== undefined &&
+        isPlanAtLeast(workspace.previousPlanTier, 'premium')))
   const visiblePaneCount =
     Number(panels.showInbox) + Number(panels.showPlanner) + Number(panels.showBoard)
 
@@ -1263,7 +1481,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           onRenameBoard={handleRenameBoard}
           onToggleStar={handleToggleStar}
           onChangeVisibility={handleChangeVisibility}
-          onSelectView={setActiveView}
+          onSelectView={handleSelectView}
           onOpenAutomation={() => handleOpenAutomation()}
           onToggleFilter={() => setFilterOpen(prev => !prev)}
           onOpenShare={() => setShareOpen(true)}
@@ -1275,73 +1493,15 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         />
 
         {filterOpen && (
-          <div className="tk-board-filterbar" role="region" aria-label={t('kanban.header.filter')}>
-            <input
-              type="search"
-              className="tk-board-filterbar__search"
-              placeholder={t('kanban.filter.searchPlaceholder')}
-              value={filters.query}
-              onChange={event => setFilters(prev => ({ ...prev, query: event.target.value }))}
-            />
-
-            <select
-              className="tk-board-filterbar__select"
-              aria-label={t('kanban.menu.labels')}
-              value={filters.labelId ?? ''}
-              onChange={event =>
-                setFilters(prev => ({
-                  ...prev,
-                  labelId: event.target.value || null
-                }))
-              }
-            >
-              <option value="">{t('kanban.filter.allLabels')}</option>
-              {labels.map(label => (
-                <option key={label.id} value={label.id}>
-                  {label.name || t(`kanban.labelColor.${label.colorKey}`)}
-                </option>
-              ))}
-            </select>
-
-            <label className="tk-board-filterbar__toggle">
-              <input
-                type="checkbox"
-                checked={filters.onlyTemplates}
-                onChange={event =>
-                  setFilters(prev => ({ ...prev, onlyTemplates: event.target.checked }))
-                }
-              />
-              <span>{t('kanban.filter.onlyTemplates')}</span>
-            </label>
-
-            <label className="tk-board-filterbar__toggle">
-              <input
-                type="checkbox"
-                checked={filters.onlyOverdue}
-                onChange={event =>
-                  setFilters(prev => ({ ...prev, onlyOverdue: event.target.checked }))
-                }
-              />
-              <span>{t('kanban.filter.onlyOverdue')}</span>
-            </label>
-
-            {activeFiltersCount > 0 && (
-              <Btn
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  setFilters({
-                    query: '',
-                    labelId: null,
-                    onlyTemplates: false,
-                    onlyOverdue: false
-                  })
-                }
-              >
-                {t('kanban.filter.clear')}
-              </Btn>
-            )}
-          </div>
+          <BoardFilterBar
+            filters={filters}
+            labels={labels}
+            members={members}
+            activeFiltersCount={activeFiltersCount}
+            canFilterMine={Boolean(user?.id) && !effectivePublicRoute}
+            onChangeFilters={handleChangeFilters}
+            onClearFilters={handleClearFilters}
+          />
         )}
 
         {!effectivePublicRoute &&
@@ -1560,21 +1720,91 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           {panels.showBoard && (
             <div className="tk-board-main-pane">
               {activeView !== 'kanban' ? (
-                <div className="tk-page">
-                  <Card padding="lg">
-                    <EmptyState
-                      icon={<FiTrello />}
-                      title={t(`kanban.view.${activeView}`)}
-                      description={t('kanban.view.premiumPlaceholder', {
-                        view: t(`kanban.view.${activeView}`)
-                      })}
-                      action={
-                        <Btn variant="secondary" onClick={() => setActiveView('kanban')}>
-                          {t('kanban.view.kanban')}
-                        </Btn>
-                      }
+                <div className="tk-board-premium-view-shell">
+                  {isDowngradeReadOnly && (
+                    <div className="tk-downgrade-banner" role="status">
+                      <PlanBadge tier="premium" />
+                      <span>{t('views.downgradeReadOnlyBanner')}</span>
+                    </div>
+                  )}
+
+                  {boardViewUpgradeRequired ? (
+                    <div className="tk-page">
+                      <Card padding="lg">
+                        <EmptyState
+                          icon={<FiTrello />}
+                          title={t('kanban.upgrade.title')}
+                          description={t('kanban.upgrade.description', {
+                            feature: t(`kanban.view.${activeView}`),
+                            plan: t(`plan.${boardViewUpgradeRequired}`)
+                          })}
+                          action={
+                            <div className="tk-view-modal-actions">
+                              <PlanBadge tier={boardViewUpgradeRequired} />
+                              <Btn variant="secondary" onClick={() => handleSelectView('kanban')}>
+                                {t('kanban.view.kanban')}
+                              </Btn>
+                            </div>
+                          }
+                        />
+                      </Card>
+                    </div>
+                  ) : boardViewLoading && !resolvedViewData ? (
+                    <div className="tk-page">
+                      <Loader label={t('common.loading')} />
+                    </div>
+                  ) : boardViewError && !resolvedViewData ? (
+                    <div className="tk-page">
+                      <Card padding="lg">
+                        <EmptyState
+                          icon={<FiTrello />}
+                          title={t(`kanban.view.${activeView}`)}
+                          description={boardViewError}
+                          action={
+                            <Btn variant="secondary" onClick={() => handleSelectView('kanban')}>
+                              {t('kanban.view.kanban')}
+                            </Btn>
+                          }
+                        />
+                      </Card>
+                    </div>
+                  ) : activeView === 'timeline' && resolvedViewData ? (
+                    <BoardTimelineView
+                      data={resolvedViewData as TimelineViewData}
+                      filteredCardIds={filteredCardIds}
+                      onOpenCard={handleOpenCardUrl}
                     />
-                  </Card>
+                  ) : activeView === 'calendar' && resolvedViewData ? (
+                    <BoardCalendarView
+                      data={resolvedViewData as CalendarViewData}
+                      lists={lists}
+                      canWrite={effectiveCanWrite}
+                      accessMode={resolvedViewAccessMode}
+                      filteredCardIds={filteredCardIds}
+                      currentDate={calendarDate}
+                      displayMode={calendarDisplayMode}
+                      onChangeDisplayMode={setCalendarDisplayMode}
+                      onNavigatePeriod={handleNavigateCalendarPeriod}
+                      onResetToday={handleResetCalendarToday}
+                      onOpenCard={handleOpenCardUrl}
+                      onCreateCardOnDate={handleCalendarCreateCard}
+                      onMoveCardDueDate={handleCalendarMoveDueDate}
+                    />
+                  ) : activeView === 'table' && resolvedViewData ? (
+                    <BoardTableView
+                      data={resolvedViewData as TableViewData}
+                      filteredCardIds={filteredCardIds}
+                      onOpenCard={handleOpenCardUrl}
+                    />
+                  ) : activeView === 'dashboard' && resolvedViewData ? (
+                    <BoardDashboardView data={resolvedViewData as DashboardViewData} />
+                  ) : activeView === 'map' && resolvedViewData ? (
+                    <BoardMapView
+                      data={resolvedViewData as MapViewData}
+                      filteredCardIds={filteredCardIds}
+                      onOpenCard={handleOpenCardUrl}
+                    />
+                  ) : null}
                 </div>
               ) : (
                 <DndContext

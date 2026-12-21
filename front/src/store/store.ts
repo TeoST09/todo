@@ -3,6 +3,7 @@ import { authReducer } from '@/store/slices/authSlice'
 import { cardDetailReducer } from '@/store/slices/cardDetailSlice'
 import { kanbanReducer } from '@/store/slices/kanbanSlice'
 import { uiReducer } from '@/store/slices/uiSlice'
+import { viewsAndSearchReducer } from '@/store/slices/viewsAndSearchSlice'
 import { workspaceReducer } from '@/store/slices/workspaceSlice'
 
 export const createAppStore = () => {
@@ -12,7 +13,8 @@ export const createAppStore = () => {
       auth: authReducer,
       workspaces: workspaceReducer,
       kanban: kanbanReducer,
-      cardDetail: cardDetailReducer
+      cardDetail: cardDetailReducer,
+      viewsAndSearch: viewsAndSearchReducer
     }
   })
 }

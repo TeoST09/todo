@@ -1,12 +1,17 @@
 import type { StoredCardDraftsMap } from '@/types/cardDetail'
 import type {
+  BoardActivityWindow,
+  BoardDueFilter,
   BoardListPrefKey,
   BoardPanelPreferences,
+  BoardViewTab,
+  KanbanBoardFilterState,
   PaneWidthStep,
   StoredBoardPanelsMap,
   StoredUserBoardIdMap
 } from '@/types/kanban'
 import type { LocalStorageUiKey } from '@/types/ui'
+import type { StoredActiveViewsMap, StoredBoardFiltersMap } from '@/types/viewsAndSearch'
 
 const storagePrefix = 'tk_ui_'
 
@@ -35,6 +40,25 @@ const defaultBoardPanelPreferences: BoardPanelPreferences = {
 }
 
 const validPaneSteps: PaneWidthStep[] = [20, 24, 28, 32, 36, 40, 44]
+const validBoardViews: BoardViewTab[] = [
+  'kanban',
+  'timeline',
+  'calendar',
+  'table',
+  'dashboard',
+  'map'
+]
+const validDueFilters: BoardDueFilter[] = ['all', 'overdue', 'today', 'week', 'none']
+const validActivityWindows: BoardActivityWindow[] = ['all', '24h', '7d', '30d']
+const defaultBoardFilters: KanbanBoardFilterState = {
+  query: '',
+  labelId: null,
+  memberId: null,
+  dueFilter: 'all',
+  activityWindow: 'all',
+  onlyMine: false,
+  onlyTemplates: false
+}
 const maxCardDraftEntries = 25
 const maxCardDraftLength = 50000
 
@@ -299,4 +323,87 @@ export const clearCardDescriptionDraft = (
     byCard: nextByCard,
     order: nextOrder
   })
+}
+
+export const getDefaultBoardFilters = (): KanbanBoardFilterState => ({
+  ...defaultBoardFilters
+})
+
+export const readBoardFiltersPref = (
+  userId: string | null | undefined,
+  boardId: string
+): KanbanBoardFilterState => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredBoardFiltersMap | null>('boardFilters', null)
+  const entry =
+    stored && stored.userId === scopeUser && stored.byBoard ? stored.byBoard[boardId] : null
+  if (!entry) {
+    return getDefaultBoardFilters()
+  }
+
+  return {
+    query: typeof entry.query === 'string' ? entry.query : '',
+    labelId: typeof entry.labelId === 'string' && entry.labelId ? entry.labelId : null,
+    memberId: typeof entry.memberId === 'string' && entry.memberId ? entry.memberId : null,
+    dueFilter: validDueFilters.includes(entry.dueFilter) ? entry.dueFilter : 'all',
+    activityWindow: validActivityWindows.includes(entry.activityWindow)
+      ? entry.activityWindow
+      : 'all',
+    onlyMine: Boolean(entry.onlyMine),
+    onlyTemplates: Boolean(entry.onlyTemplates)
+  }
+}
+
+export const writeBoardFiltersPref = (
+  userId: string | null | undefined,
+  boardId: string,
+  filters: KanbanBoardFilterState
+): KanbanBoardFilterState => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredBoardFiltersMap | null>('boardFilters', null)
+  const currentByBoard =
+    stored && stored.userId === scopeUser && stored.byBoard ? stored.byBoard : {}
+  const nextPayload: StoredBoardFiltersMap = {
+    userId: scopeUser,
+    byBoard: {
+      ...currentByBoard,
+      [boardId]: filters
+    }
+  }
+  writeUiStorage('boardFilters', nextPayload)
+  return filters
+}
+
+export const readBoardActiveViewPref = (
+  userId: string | null | undefined,
+  boardId: string
+): BoardViewTab => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredActiveViewsMap | null>('activeView', null)
+  const entry =
+    stored && stored.userId === scopeUser && stored.byBoard ? stored.byBoard[boardId] : null
+  if (entry && validBoardViews.includes(entry)) {
+    return entry
+  }
+  return 'kanban'
+}
+
+export const writeBoardActiveViewPref = (
+  userId: string | null | undefined,
+  boardId: string,
+  view: BoardViewTab
+): BoardViewTab => {
+  const scopeUser = resolveUserScopeKey(userId)
+  const stored = readUiStorage<StoredActiveViewsMap | null>('activeView', null)
+  const currentByBoard =
+    stored && stored.userId === scopeUser && stored.byBoard ? stored.byBoard : {}
+  const nextPayload: StoredActiveViewsMap = {
+    userId: scopeUser,
+    byBoard: {
+      ...currentByBoard,
+      [boardId]: view
+    }
+  }
+  writeUiStorage('activeView', nextPayload)
+  return view
 }
