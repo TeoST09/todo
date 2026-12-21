@@ -1,0 +1,866 @@
+// Inbox, Planner, Automatizaciones, Importación y Reglas de Impresión
+
+.tk-inbox-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tk-inbox-form__toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-inbox-form__toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 6px;
+  background: var(--tk-bg-surface-subtle);
+  color: var(--tk-text-secondary);
+  font-size: var(--tk-text-xs);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--tk-bg-surface-hover);
+    color: var(--tk-text-primary);
+  }
+}
+
+.tk-inbox-form__extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface-subtle);
+}
+
+.tk-inbox-form__textarea {
+  resize: vertical;
+  min-height: 54px;
+  font-family: inherit;
+}
+
+.tk-inbox-form__date-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tk-inbox-error,
+.tk-automation-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--tk-danger-border);
+  border-radius: 8px;
+  background: var(--tk-danger-soft);
+  color: var(--tk-danger-text);
+  font-size: var(--tk-text-xs);
+}
+
+.tk-inbox-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface);
+}
+
+.tk-inbox-item--done {
+  opacity: 0.72;
+
+  .tk-inbox-item__title {
+    text-decoration: line-through;
+    color: var(--tk-text-muted);
+  }
+}
+
+.tk-inbox-item__main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tk-inbox-item__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border: 1.5px solid var(--tk-border-strong);
+  border-radius: 50%;
+  background: var(--tk-bg-surface);
+  color: transparent;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--tk-brand-primary);
+  }
+}
+
+.tk-inbox-item__check--active {
+  border-color: var(--tk-success);
+  background: var(--tk-success);
+  color: var(--tk-text-inverse);
+}
+
+.tk-inbox-item__content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tk-inbox-item__title {
+  font-size: var(--tk-text-sm);
+  font-weight: 600;
+  color: var(--tk-text-primary);
+  word-break: break-word;
+}
+
+.tk-inbox-item__desc {
+  margin: 0;
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-secondary);
+  word-break: break-word;
+}
+
+.tk-inbox-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tk-inbox-item__editor,
+.tk-inbox-move-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tk-border-subtle);
+}
+
+.tk-inbox-item__editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+// Planner Pane
+
+.tk-planner-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tk-planner-readonly-banner,
+.tk-planner-staged-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  font-size: var(--tk-text-xs);
+}
+
+.tk-planner-readonly-banner {
+  border: 1px solid var(--tk-info-border);
+  background: var(--tk-info-soft);
+  color: var(--tk-info-text);
+  flex-wrap: wrap;
+}
+
+.tk-planner-readonly-banner__text {
+  margin: 0;
+  flex: 1;
+}
+
+.tk-planner-staged-banner {
+  border: 1px solid var(--tk-brand-primary-soft-border);
+  background: var(--tk-brand-primary-soft);
+  color: var(--tk-text-primary);
+}
+
+.tk-planner-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.tk-planner-toolbar__modes {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface-subtle);
+}
+
+.tk-planner-toolbar__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tk-planner-mode-btn {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tk-text-secondary);
+  font-size: var(--tk-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--tk-text-primary);
+  }
+}
+
+.tk-planner-mode-btn--active {
+  background: var(--tk-bg-surface);
+  color: var(--tk-brand-primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.tk-planner-range-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: var(--tk-text-xs);
+  font-weight: 600;
+  color: var(--tk-text-secondary);
+}
+
+.tk-planner-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface-subtle);
+}
+
+.tk-planner-filters__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-planner-filters__board {
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-planner-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface-subtle);
+}
+
+.tk-planner-create-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 6px;
+}
+
+.tk-planner-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.tk-planner-week-day {
+  padding: 6px 2px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 6px;
+  background: var(--tk-bg-surface);
+  color: var(--tk-text-secondary);
+  font-size: var(--tk-text-xs);
+  text-align: center;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--tk-bg-surface-hover);
+  }
+}
+
+.tk-planner-week-day--active {
+  border-color: var(--tk-brand-primary);
+  background: var(--tk-brand-primary-soft);
+  color: var(--tk-brand-primary);
+  font-weight: 700;
+}
+
+.tk-planner-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.tk-planner-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--tk-border-default);
+  border-left: 3px solid var(--tk-brand-primary);
+  border-radius: 8px;
+  background: var(--tk-bg-surface);
+}
+
+.tk-planner-block__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-planner-block__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tk-planner-block__title {
+  font-size: var(--tk-text-sm);
+  color: var(--tk-text-primary);
+  word-break: break-word;
+}
+
+.tk-planner-block__time {
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-muted);
+}
+
+.tk-planner-block__notes {
+  margin: 0;
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-secondary);
+}
+
+.tk-planner-block__links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tk-planner-block__link-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 6px;
+  background: var(--tk-bg-surface-subtle);
+  font-size: var(--tk-text-xs);
+}
+
+.tk-planner-block__link-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-planner-block__linker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tk-border-subtle);
+}
+
+.tk-planner-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tk-planner-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px dashed var(--tk-border-subtle);
+  border-radius: 6px;
+  background: var(--tk-bg-surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.tk-planner-slot--over {
+  border-style: solid;
+  border-color: var(--tk-brand-primary);
+  background: var(--tk-brand-primary-soft);
+}
+
+.tk-planner-slot__time {
+  font-size: var(--tk-text-xs);
+  font-weight: 600;
+  color: var(--tk-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-planner-slot__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 6px;
+  background: var(--tk-bg-surface-subtle);
+  color: var(--tk-text-secondary);
+  font-size: var(--tk-text-xs);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--tk-brand-primary);
+    color: var(--tk-brand-primary);
+  }
+}
+
+.tk-planner-due-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface);
+}
+
+.tk-planner-due-card--done {
+  opacity: 0.72;
+}
+
+.tk-planner-due-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tk-planner-due-card__meta {
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-muted);
+}
+
+// Board Automation Panel & Quick Buttons
+
+.tk-board-automation-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--tk-border-subtle);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(8px);
+  flex-wrap: wrap;
+}
+
+.tk-board-automation-bar__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tk-text-xs);
+  font-weight: 600;
+  color: var(--tk-text-secondary);
+}
+
+.tk-board-automation-bar__buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tk-automation-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tk-automation-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-automation-quota {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface-subtle);
+}
+
+.tk-automation-quota__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-secondary);
+}
+
+.tk-quota-bar {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tk-border-subtle);
+  overflow: hidden;
+}
+
+.tk-quota-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tk-brand-primary);
+  transition: width 0.2s ease;
+}
+
+@for $step from 0 through 20 {
+  .tk-quota-bar__fill--#{$step * 5} {
+    width: #{$step * 5%};
+  }
+}
+
+.tk-automation-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--tk-warning-border);
+  border-radius: 8px;
+  background: var(--tk-warning-soft);
+  color: var(--tk-warning-text);
+  font-size: var(--tk-text-xs);
+}
+
+.tk-automation-warning__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.tk-automation-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tk-automation-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tk-automation-quick-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tk-auto-btn--indigo {
+  border-color: var(--tk-brand-primary-soft-border);
+}
+
+.tk-auto-btn--emerald {
+  border-color: var(--tk-success-border);
+  color: var(--tk-success-text);
+}
+
+.tk-auto-btn--amber {
+  border-color: var(--tk-warning-border);
+  color: var(--tk-warning-text);
+}
+
+.tk-auto-btn--rose {
+  border-color: var(--tk-danger-border);
+  color: var(--tk-danger-text);
+}
+
+.tk-auto-btn--sky {
+  border-color: var(--tk-info-border);
+  color: var(--tk-info-text);
+}
+
+.tk-automation-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--tk-border-default);
+  border-radius: 10px;
+  background: var(--tk-bg-surface-subtle);
+}
+
+.tk-automation-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.tk-automation-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.tk-automation-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tk-border-subtle);
+}
+
+.tk-automation-subsection__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-automation-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tk-automation-draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface);
+}
+
+.tk-automation-textarea {
+  resize: vertical;
+  min-height: 54px;
+  font-family: inherit;
+}
+
+.tk-automation-builder__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tk-automation-rules,
+.tk-automation-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tk-automation-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 8px;
+  background: var(--tk-bg-surface);
+}
+
+.tk-automation-rule-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tk-automation-rule-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tk-automation-rule-card__name {
+  font-size: var(--tk-text-sm);
+  color: var(--tk-text-primary);
+  word-break: break-word;
+}
+
+.tk-automation-rule-card__meta {
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-muted);
+}
+
+.tk-automation-rule-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tk-automation-run-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--tk-border-subtle);
+  border-radius: 6px;
+  background: var(--tk-bg-surface);
+  font-size: var(--tk-text-xs);
+}
+
+.tk-automation-run-item__left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tk-automation-run-item__rule {
+  font-weight: 600;
+  color: var(--tk-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-automation-run-item__time {
+  color: var(--tk-text-muted);
+}
+
+// Import Board Modal
+
+.tk-import-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tk-import-form__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.tk-import-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tk-import-form__file-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tk-import-form__file-input {
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-secondary);
+}
+
+.tk-import-form__file-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tk-text-xs);
+  color: var(--tk-text-secondary);
+}
+
+.tk-import-form__textarea {
+  font-family: var(--tk-font-mono);
+  font-size: var(--tk-text-xs);
+  resize: vertical;
+  min-height: 140px;
+}
+
+// Impresión limpia de tablero y tarjeta abierta
+@media print {
+  .tk-board-automation-bar,
+  .tk-board-readonly-banner,
+  .tk-downgrade-banner,
+  .Toastify,
+  .tk-toast-container {
+    display: none !important;
+  }
+
+  .tk-board-shell__inner,
+  .tk-board-header {
+    display: flex !important;
+  }
+
+  body:has(.tk-card-modal-backdrop) .tk-board-shell__inner,
+  body:has(.tk-card-modal-backdrop) .tk-board-header,
+  .tk-app-shell:has(.tk-card-modal-backdrop) .tk-board-shell__inner,
+  .tk-app-shell:has(.tk-card-modal-backdrop) .tk-board-header {
+    display: none !important;
+  }
+
+  .tk-card-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .tk-card-modal {
+    max-width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

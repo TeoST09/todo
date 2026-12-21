@@ -997,11 +997,6 @@ export interface UpgradeNoticeState {
   requiredPlan: PlanTier
 }
 
-export interface QuickInboxNote {
-  id: string
-  text: string
-}
-
 export interface ActiveDragEntity {
   type: 'list' | 'card'
   id: string

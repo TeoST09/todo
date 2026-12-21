@@ -1,6 +1,8 @@
 import { configureStore } from '@reduxjs/toolkit'
 import { authReducer } from '@/store/slices/authSlice'
+import { automationReducer } from '@/store/slices/automationSlice'
 import { cardDetailReducer } from '@/store/slices/cardDetailSlice'
+import { inboxPlannerReducer } from '@/store/slices/inboxPlannerSlice'
 import { kanbanReducer } from '@/store/slices/kanbanSlice'
 import { uiReducer } from '@/store/slices/uiSlice'
 import { viewsAndSearchReducer } from '@/store/slices/viewsAndSearchSlice'
@@ -14,7 +16,9 @@ export const createAppStore = () => {
       workspaces: workspaceReducer,
       kanban: kanbanReducer,
       cardDetail: cardDetailReducer,
-      viewsAndSearch: viewsAndSearchReducer
+      viewsAndSearch: viewsAndSearchReducer,
+      inboxPlanner: inboxPlannerReducer,
+      automation: automationReducer
     }
   })
 }

@@ -1,6 +1,7 @@
 import type { createAppStore } from '@/store/store'
 import type { ApiErrorPayload, AuthSliceState } from '@/types/auth'
 import type { CardDetailSliceState } from '@/types/cardDetail'
+import type { AutomationSliceState, InboxPlannerSliceState } from '@/types/inboxPlannerAutomation'
 import type { KanbanSliceState } from '@/types/kanban'
 import type { ViewsAndSearchSliceState } from '@/types/viewsAndSearch'
 import type { WorkspaceSliceState } from '@/types/workspace'
@@ -52,6 +53,22 @@ export interface ViewsAndSearchThunkConfig {
     auth: AuthSliceState
     workspaces: WorkspaceSliceState
     viewsAndSearch: ViewsAndSearchSliceState
+  }
+  rejectValue: ApiErrorPayload
+}
+
+export interface InboxPlannerThunkConfig {
+  state: {
+    auth: AuthSliceState
+    inboxPlanner: InboxPlannerSliceState
+  }
+  rejectValue: ApiErrorPayload
+}
+
+export interface AutomationThunkConfig {
+  state: {
+    auth: AuthSliceState
+    automation: AutomationSliceState
   }
   rejectValue: ApiErrorPayload
 }

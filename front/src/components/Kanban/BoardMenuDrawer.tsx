@@ -1,4 +1,4 @@
-import { type ChangeEvent, useEffect, useRef, useState } from 'react'
+import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FiActivity,
   FiArchive,
@@ -24,6 +24,7 @@ import {
   FiZap
 } from 'react-icons/fi'
 import { toast } from 'react-toastify'
+import { BoardAutomationPanel } from '@/components/Automations/BoardAutomationPanel'
 import { Badge } from '@/components/General/Badge'
 import { Btn } from '@/components/General/Btn'
 import { ConfirmDialog } from '@/components/General/ConfirmDialog'
@@ -37,6 +38,7 @@ import {
   deleteKanbanCustomField,
   deleteKanbanLabel,
   deleteKanbanListPermanently,
+  fetchKanbanBoard,
   fetchKanbanBoardActivity,
   fetchKanbanBoardArchived,
   fetchKanbanStickers,
@@ -48,9 +50,11 @@ import {
   updateKanbanLabel,
   uploadKanbanBoardBackground
 } from '@/store/slices/kanbanSlice'
+import type { BoardExportFormat, BoardJsonExportApiResponse } from '@/types/inboxPlannerAutomation'
 import type {
   BoardActivityTab,
   BoardArchivedTab,
+  BoardLabelMap,
   BoardMenuDrawerProps,
   BoardMenuSection,
   BoardSettingPatch,
@@ -60,6 +64,7 @@ import type {
   PresetBackgroundType
 } from '@/types/kanban'
 import type { BoardSettings } from '@/types/workspace'
+import { api, extractApiError } from '@/utils/api'
 import { fallbackBackgroundCatalog, resolvePresetClassName } from '@/utils/backgrounds'
 import { labelColorOptions, resolveLabelColorClass } from '@/utils/kanbanPalette'
 
@@ -95,6 +100,8 @@ export const BoardMenuDrawer = ({
   const archivedLists = useAppSelector(state => state.kanban.archivedLists)
   const archivedCards = useAppSelector(state => state.kanban.archivedCards)
   const archivedLoading = useAppSelector(state => state.kanban.archivedLoading)
+  const lists = useAppSelector(state => state.kanban.lists)
+  const members = useAppSelector(state => state.kanban.members)
   const catalogMeta = useAppSelector(state => state.workspaces.catalogMeta)
 
   const [section, setSection] = useState<BoardMenuSection>(initialSection)
@@ -108,9 +115,23 @@ export const BoardMenuDrawer = ({
   const [fieldType, setFieldType] = useState<CustomFieldType>('text')
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteTarget | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [exportingFormat, setExportingFormat] = useState<BoardExportFormat | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const backgrounds = catalogMeta?.backgrounds ?? fallbackBackgroundCatalog
+
+  const labelsById = useMemo<BoardLabelMap>(
+    () =>
+      labels.reduce<BoardLabelMap>((acc, label) => {
+        acc[label.id] = label
+        return acc
+      }, {}),
+    [labels]
+  )
+
+  const handleBoardMutated = useCallback(() => {
+    void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
+  }, [board.id, dispatch])
 
   useEffect(() => {
     if (open) {
@@ -363,6 +384,54 @@ export const BoardMenuDrawer = ({
       toast.success(t('kanban.share.copied'))
     } catch {
       toast.error(t('errors.generic'))
+    }
+  }
+
+  const handleExportBoard = async (format: BoardExportFormat) => {
+    setExportingFormat(format)
+    let objectUrl: string | null = null
+    try {
+      const slug =
+        board.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'board'
+
+      let blob: Blob
+      if (format === 'json') {
+        const response = await api.get<BoardJsonExportApiResponse>(`/boards/${board.id}/export`, {
+          params: { format: 'json' }
+        })
+        const raw = response.data
+        const payload = raw && typeof raw === 'object' && 'data' in raw && raw.data ? raw.data : raw
+        blob = new Blob([JSON.stringify(payload, null, 2)], {
+          type: 'application/json;charset=utf-8'
+        })
+      } else {
+        const response = await api.get<string>(`/boards/${board.id}/export`, {
+          params: { format: 'csv' },
+          responseType: 'text'
+        })
+        const csvText =
+          typeof response.data === 'string' ? response.data : String(response.data ?? '')
+        blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' })
+      }
+
+      objectUrl = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = objectUrl
+      anchor.download = `${slug}.${format}`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      toast.success(t('kanban.menu.exportSuccess', { format: format.toUpperCase() }))
+    } catch (error) {
+      toast.error(extractApiError(error, t('errors.generic')).message)
+    } finally {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+      }
+      setExportingFormat(null)
     }
   }
 
@@ -1182,15 +1251,19 @@ export const BoardMenuDrawer = ({
 
           {section === 'automation' && (
             <div className="tk-board-drawer__section">
-              <strong className="tk-list-menu__field-label">
-                {t('kanban.menu.automationTitle')}
-              </strong>
-              {automationPreset && (
-                <Badge tone="brand" size="sm">
-                  {t('kanban.menu.automationPresetSelected', { preset: automationPreset })}
-                </Badge>
-              )}
-              <p className="tk-dock-pane__hint">{t('kanban.menu.automationDescription')}</p>
+              <BoardAutomationPanel
+                boardId={board.id}
+                lists={lists}
+                labels={labels}
+                labelsById={labelsById}
+                members={members}
+                canWrite={canWrite && !readOnly}
+                canManageBoard={canManageBoard && !readOnly}
+                workspacePlanTier={workspace.planTier}
+                automationPreset={automationPreset}
+                onBoardMutated={handleBoardMutated}
+                onRequestUpgrade={onRequestUpgrade}
+              />
             </div>
           )}
 
@@ -1210,16 +1283,20 @@ export const BoardMenuDrawer = ({
                 {t('kanban.header.share')}
               </Btn>
               <Btn
-                variant="ghost"
+                variant="secondary"
                 leftIcon={<FiDownload />}
-                onClick={() => toast.info(t('kanban.menu.exportSoon'))}
+                loading={exportingFormat === 'json'}
+                disabled={Boolean(exportingFormat)}
+                onClick={() => void handleExportBoard('json')}
               >
                 {t('kanban.menu.exportJson')}
               </Btn>
               <Btn
-                variant="ghost"
+                variant="secondary"
                 leftIcon={<FiDownload />}
-                onClick={() => toast.info(t('kanban.menu.exportSoon'))}
+                loading={exportingFormat === 'csv'}
+                disabled={Boolean(exportingFormat)}
+                onClick={() => void handleExportBoard('csv')}
               >
                 {t('kanban.menu.exportCsv')}
               </Btn>

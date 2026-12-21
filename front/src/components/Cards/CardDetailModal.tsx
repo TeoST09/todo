@@ -47,6 +47,7 @@ import { ConfirmDialog } from '@/components/General/ConfirmDialog'
 import { Dropdown } from '@/components/General/Dropdown'
 import { Loader } from '@/components/General/Loader'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
+import { fetchBoardAutomations, runAutomationRule } from '@/store/slices/automationSlice'
 import {
   acceptLatestConflictCard,
   applyCardSummaryPatch,
@@ -63,6 +64,7 @@ import {
 import {
   archiveKanbanCard,
   deleteKanbanCardPermanently,
+  fetchKanbanBoard,
   fetchKanbanBoardActivity,
   restoreKanbanCard,
   syncKanbanCardCounters
@@ -124,6 +126,9 @@ export const CardDetailModal = ({
   const error = useAppSelector(state => state.cardDetail.error)
   const saving = useAppSelector(state => state.cardDetail.saving)
   const conflict = useAppSelector(state => state.cardDetail.conflict)
+  const automationBoardId = useAppSelector(state => state.automation.boardId)
+  const automationRules = useAppSelector(state => state.automation.rules)
+  const runningRuleId = useAppSelector(state => state.automation.runningRuleId)
 
   const isPublicReadOnly = isPublicRoute && !currentUserId
 
@@ -144,6 +149,8 @@ export const CardDetailModal = ({
   listsRef.current = lists
   const boardLabelsRef = useRef(boardLabels)
   boardLabelsRef.current = boardLabels
+  const automationBoardIdRef = useRef(automationBoardId)
+  automationBoardIdRef.current = automationBoardId
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -203,6 +210,14 @@ export const CardDetailModal = ({
     }
     return undefined
   }, [activityItems.length, activityPanelOpen, boardId, dispatch, isPublicRoute])
+
+  useEffect(() => {
+    if (open && !isPublicRoute && boardId && automationBoardIdRef.current !== boardId) {
+      const request = dispatch(fetchBoardAutomations(boardId))
+      return () => request.abort()
+    }
+    return undefined
+  }, [boardId, dispatch, isPublicRoute, open])
 
   useEffect(() => {
     if (card) {
@@ -395,6 +410,36 @@ export const CardDetailModal = ({
       toast.error(result.payload?.message ?? t('errors.generic'))
     }
     return false
+  }
+
+  const cardButtonRules = useMemo(
+    () =>
+      automationRules.filter(
+        rule => rule.triggerType === 'card_button' && rule.isActive && !rule.isPausedByQuota
+      ),
+    [automationRules]
+  )
+
+  const handleRunCardButtonRule = async (ruleId: string) => {
+    if (!card) {
+      return
+    }
+    const result = await dispatch(runAutomationRule({ ruleId, input: { cardId: card.id } }))
+    if (runAutomationRule.fulfilled.match(result)) {
+      if (result.payload.status === 'success') {
+        toast.success(t('automation.toast.ruleExecuted'))
+        void dispatch(fetchCardDetail({ cardId: card.id }))
+        void dispatch(fetchKanbanBoard({ boardId, background: true }))
+        void dispatch(fetchBoardAutomations(boardId))
+      } else if (result.payload.status === 'quota_blocked') {
+        toast.error(t('automation.toast.quotaBlocked'))
+        void dispatch(fetchBoardAutomations(boardId))
+      } else {
+        toast.info(result.payload.skippedReason ?? t('automation.toast.ruleSkipped'))
+      }
+    } else {
+      toast.error(result.payload?.message ?? t('errors.generic'))
+    }
   }
 
   const handleReloadCard = () => {
@@ -1182,6 +1227,22 @@ export const CardDetailModal = ({
                         {t('card.footer.cardAutomation')}
                       </Btn>
                     )}
+                    {!isPublicRoute &&
+                      canWrite &&
+                      cardButtonRules.map(rule => (
+                        <Btn
+                          key={rule.id}
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<FiZap />}
+                          loading={runningRuleId === rule.id}
+                          disabled={Boolean(runningRuleId)}
+                          className={`tk-auto-btn--${rule.triggerConfig.buttonColor ?? 'indigo'}`}
+                          onClick={() => void handleRunCardButtonRule(rule.id)}
+                        >
+                          {rule.triggerConfig.buttonLabel?.trim() || rule.name}
+                        </Btn>
+                      ))}
                     {canWrite && (
                       <Btn
                         variant="ghost"

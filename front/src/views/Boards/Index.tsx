@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { FiArchive, FiGrid, FiPlus, FiSettings, FiStar, FiUsers } from 'react-icons/fi'
+import { FiArchive, FiGrid, FiPlus, FiSettings, FiStar, FiUpload, FiUsers } from 'react-icons/fi'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { BoardCard } from '@/components/Boards/BoardCard'
 import { BoardCollectionsBar } from '@/components/Boards/BoardCollectionsBar'
 import { ClosedBoardsModal } from '@/components/Boards/ClosedBoardsModal'
+import { ImportBoardModal } from '@/components/Boards/ImportBoardModal'
 import { Badge } from '@/components/General/Badge'
 import { Btn } from '@/components/General/Btn'
 import { Card } from '@/components/General/Card'
@@ -13,7 +14,8 @@ import { Loader } from '@/components/General/Loader'
 import { Modal } from '@/components/General/Modal'
 import { PlanBadge } from '@/components/General/PlanBadge'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
-import { openCreateModal, toggleBoardStar } from '@/store/slices/workspaceSlice'
+import { fetchWorkspaces, openCreateModal, toggleBoardStar } from '@/store/slices/workspaceSlice'
+import type { ImportBoardResult } from '@/types/inboxPlannerAutomation'
 import type { WorkspaceBoardSummary } from '@/types/workspace'
 import { recordRecentBoardVisit, sortBoardsStarredFirst } from '@/utils/backgrounds'
 
@@ -34,6 +36,7 @@ export const BoardsIndex = () => {
     Record<string, string | null>
   >({})
   const [closedModalOpen, setClosedModalOpen] = useState(false)
+  const [importModalOpen, setImportModalOpen] = useState(false)
   const [upgradeWorkspaceName, setUpgradeWorkspaceName] = useState<string | null>(null)
 
   const visibleWorkspaces = useMemo(() => {
@@ -84,6 +87,12 @@ export const BoardsIndex = () => {
     }
   }
 
+  const handleBoardImported = async (result: ImportBoardResult) => {
+    setImportModalOpen(false)
+    await dispatch(fetchWorkspaces())
+    navigate(`/boards/${result.board.id}`)
+  }
+
   return (
     <div className="tk-page">
       <section className="tk-page-hero">
@@ -99,6 +108,14 @@ export const BoardsIndex = () => {
             onClick={() => setClosedModalOpen(true)}
           >
             {t('boards.viewClosed')}
+          </Btn>
+          <Btn
+            variant="secondary"
+            leftIcon={<FiUpload />}
+            disabled={workspaces.length === 0}
+            onClick={() => setImportModalOpen(true)}
+          >
+            {t('boards.importBoard')}
           </Btn>
           <Btn
             variant="primary"
@@ -304,6 +321,14 @@ export const BoardsIndex = () => {
         open={closedModalOpen}
         workspaceId={selectedWorkspaceParam ?? undefined}
         onClose={() => setClosedModalOpen(false)}
+      />
+
+      <ImportBoardModal
+        open={importModalOpen}
+        workspaces={workspaces}
+        defaultWorkspaceId={selectedWorkspaceParam}
+        onClose={() => setImportModalOpen(false)}
+        onImported={result => void handleBoardImported(result)}
       />
 
       <Modal
