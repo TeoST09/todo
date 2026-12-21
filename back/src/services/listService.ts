@@ -4,7 +4,9 @@ import path from 'node:path'
 import type { ResultSetHeader } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { getPool } from '@/db/pool'
+import { emitBoardUpdate } from '@/realtime/socketServer'
 import { toIsoDateString } from '@/services/authService'
+import { notifyWatchedEntitiesBestEffort } from '@/services/notificationService'
 import { evaluateFeatureAccess } from '@/services/planService'
 import type { AuthUser } from '@/types/auth'
 import type { BoardLabelItem } from '@/types/board'
@@ -697,7 +699,32 @@ export const createList = async (
   )
 
   const created = await getListRowOrThrow(listId, pool)
-  return mapListRowToSummary(created)
+  const summary = mapListRowToSummary(created)
+
+  emitBoardUpdate({
+    boardId,
+    entity: 'list',
+    action: 'created',
+    entityId: listId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [{ entityType: 'board', entityId: boardId }],
+      actorId: user.id,
+      entityType: 'list',
+      entityId: listId,
+      boardId,
+      title: `Nueva lista "${summary.title}"`,
+      body: `${user.fullName} creó una nueva lista en el tablero.`,
+      linkPath: `/boards/${boardId}`
+    },
+    deps
+  )
+
+  return summary
 }
 
 export const updateList = async (
@@ -748,6 +775,16 @@ export const updateList = async (
   await pool.execute(`UPDATE lists SET ${setClauses.join(', ')} WHERE id = ?`, params)
 
   const updated = await getListRowOrThrow(listId, pool)
+
+  emitBoardUpdate({
+    boardId: existing.board_id,
+    entity: 'list',
+    action: 'updated',
+    entityId: listId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return mapListRowToSummary(updated)
 }
 
@@ -826,6 +863,15 @@ export const reorderLists = async (
     [boardId]
   )
 
+  emitBoardUpdate({
+    boardId,
+    entity: 'list',
+    action: 'moved',
+    entityId: boardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return reorderedRows.map(mapListRowToSummary)
 }
 
@@ -845,6 +891,7 @@ export const copyList = async (
       ? sourceAccess
       : await assertBoardWriteAccess(targetBoardId, user, undefined, pool)
 
+  let copyResult: CopyListResult
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
@@ -967,7 +1014,7 @@ export const copyList = async (
     const createdList = await getListRowOrThrow(newListId, connection)
     await connection.commit()
 
-    return {
+    copyResult = {
       list: mapListRowToSummary(createdList),
       copiedCardsCount: sourceCards.length
     }
@@ -977,6 +1024,17 @@ export const copyList = async (
   } finally {
     connection.release()
   }
+
+  emitBoardUpdate({
+    boardId: targetBoardId,
+    entity: 'list',
+    action: 'created',
+    entityId: copyResult.list.id,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  return copyResult
 }
 
 export const moveList = async (
@@ -995,6 +1053,7 @@ export const moveList = async (
     ? await assertBoardWriteAccess(targetBoardId, user, undefined, pool)
     : sourceAccess
 
+  let movedSummary: ListSummaryItem
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
@@ -1050,13 +1109,35 @@ export const moveList = async (
 
     const updated = await getListRowOrThrow(listId, connection)
     await connection.commit()
-    return mapListRowToSummary(updated)
+    movedSummary = mapListRowToSummary(updated)
   } catch (err) {
     await connection.rollback()
     throw err
   } finally {
     connection.release()
   }
+
+  const eventTimestamp = new Date().toISOString()
+  emitBoardUpdate({
+    boardId: targetBoardId,
+    entity: 'list',
+    action: 'moved',
+    entityId: listId,
+    actorId: user.id,
+    timestamp: eventTimestamp
+  })
+  if (isCrossBoard) {
+    emitBoardUpdate({
+      boardId: sourceList.board_id,
+      entity: 'list',
+      action: 'moved',
+      entityId: listId,
+      actorId: user.id,
+      timestamp: eventTimestamp
+    })
+  }
+
+  return movedSummary
 }
 
 export const sortListCards = async (
@@ -1255,6 +1336,7 @@ export const moveAllCardsInList = async (
     }
   }
 
+  let moveAllResult: MoveAllCardsResult
   const connection = await pool.getConnection()
   try {
     await connection.beginTransaction()
@@ -1329,7 +1411,7 @@ export const moveAllCardsInList = async (
     )
 
     await connection.commit()
-    return {
+    moveAllResult = {
       sourceListId: listId,
       targetListId: targetList.id,
       targetBoardId: targetList.board_id,
@@ -1341,6 +1423,30 @@ export const moveAllCardsInList = async (
   } finally {
     connection.release()
   }
+
+  if (moveAllResult.movedCount > 0) {
+    const eventTimestamp = new Date().toISOString()
+    emitBoardUpdate({
+      boardId: targetList.board_id,
+      entity: 'card',
+      action: 'moved',
+      entityId: targetList.id,
+      actorId: user.id,
+      timestamp: eventTimestamp
+    })
+    if (isCrossBoard) {
+      emitBoardUpdate({
+        boardId: sourceList.board_id,
+        entity: 'card',
+        action: 'moved',
+        entityId: listId,
+        actorId: user.id,
+        timestamp: eventTimestamp
+      })
+    }
+  }
+
+  return moveAllResult
 }
 
 export const archiveAllCardsInList = async (
@@ -1372,6 +1478,15 @@ export const archiveAllCardsInList = async (
       },
       pool
     )
+
+    emitBoardUpdate({
+      boardId: list.board_id,
+      entity: 'card',
+      action: 'archived',
+      entityId: listId,
+      actorId: user.id,
+      timestamp: new Date().toISOString()
+    })
   }
 
   return { listId, archivedCount }
@@ -1413,6 +1528,16 @@ export const archiveList = async (
   )
 
   const updated = await getListRowOrThrow(listId, pool)
+
+  emitBoardUpdate({
+    boardId: list.board_id,
+    entity: 'list',
+    action: 'archived',
+    entityId: listId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return { list: mapListRowToSummary(updated), activityId }
 }
 
@@ -1445,6 +1570,16 @@ export const restoreList = async (
   )
 
   const restored = await getListRowOrThrow(listId, pool)
+
+  emitBoardUpdate({
+    boardId: list.board_id,
+    entity: 'list',
+    action: 'restored',
+    entityId: listId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return mapListRowToSummary(restored)
 }
 
@@ -1510,6 +1645,15 @@ export const deleteListPermanently = async (
       await safeUnlinkFile(resolved)
     }
   }
+
+  emitBoardUpdate({
+    boardId: list.board_id,
+    entity: 'list',
+    action: 'deleted',
+    entityId: listId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
 
   return { listId, deleted: true }
 }

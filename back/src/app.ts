@@ -7,13 +7,17 @@ import helmet from 'helmet'
 import type { Pool } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler'
+import { createAdminRouter } from '@/routes/adminRoutes'
 import { createAuthRouter } from '@/routes/authRoutes'
 import { createAutomationRouter } from '@/routes/automationRoutes'
 import { createBoardRouter } from '@/routes/boardRoutes'
 import { createCardExtrasRouter } from '@/routes/cardExtrasRoutes'
 import { createCardRouter } from '@/routes/cardRoutes'
 import { createImportExportRouter } from '@/routes/importExportRoutes'
+import { createInboxRouter } from '@/routes/inboxRoutes'
 import { createListRouter } from '@/routes/listRoutes'
+import { createNotificationRouter } from '@/routes/notificationRoutes'
+import { createPlannerRouter } from '@/routes/plannerRoutes'
 import { createProfileRouter } from '@/routes/profileRoutes'
 import { createSearchRouter } from '@/routes/searchRoutes'
 import { createTemplateRouter } from '@/routes/templateRoutes'
@@ -150,6 +154,10 @@ export const createApp = (customConfig?: AppConfig, customPool?: Pool): Express 
   app.use('/api/workspaces', createWorkspaceRouter({ config, pool: customPool }))
   app.use('/api/boards', createBoardRouter({ config, pool: customPool }))
   app.use('/api/templates', createTemplateRouter({ config, pool: customPool }))
+  app.use('/api/inbox', createInboxRouter({ config, pool: customPool }))
+  app.use('/api/planner', createPlannerRouter({ config, pool: customPool }))
+  app.use('/api/notifications', createNotificationRouter({ config, pool: customPool }))
+  app.use('/api/admin', createAdminRouter({ config, pool: customPool }))
 
   app.get('/api/uploads/avatars/:filename', async (req, res, next) => {
     try {

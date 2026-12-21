@@ -4,7 +4,12 @@ import path from 'node:path'
 import type { ResultSetHeader } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { getPool } from '@/db/pool'
+import { emitBoardUpdate } from '@/realtime/socketServer'
 import { toIsoDateString } from '@/services/authService'
+import {
+  dispatchNotificationBestEffort,
+  notifyWatchedEntitiesBestEffort
+} from '@/services/notificationService'
 import {
   buildCommentReactionsMap,
   canUserCommentOnBoard,
@@ -489,7 +494,36 @@ export const createChecklistItem = async (
     ]
   )
 
-  return getChecklistItemDetailOrThrow(itemId, pool)
+  const createdItem = await getChecklistItemDetailOrThrow(itemId, pool)
+
+  emitBoardUpdate({
+    boardId: checklist.board_id,
+    entity: 'checklist',
+    action: 'created',
+    entityId: itemId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  if (input.assigneeId) {
+    await dispatchNotificationBestEffort(
+      {
+        eventType: 'checklist_item_assigned',
+        actorId: user.id,
+        recipientUserIds: [input.assigneeId],
+        entityType: 'checklist_item',
+        entityId: itemId,
+        boardId: checklist.board_id,
+        cardId: checklist.card_id,
+        title: 'Te asignaron un ítem de checklist',
+        body: `${user.fullName} te asignó "${createdItem.title}".`,
+        linkPath: `/boards/${checklist.board_id}?card=${checklist.card_id}`
+      },
+      deps
+    )
+  }
+
+  return createdItem
 }
 
 export const updateChecklistItem = async (
@@ -549,7 +583,40 @@ export const updateChecklistItem = async (
     await pool.execute(`UPDATE checklist_items SET ${setClauses.join(', ')} WHERE id = ?`, params)
   }
 
-  return getChecklistItemDetailOrThrow(itemId, pool)
+  const updatedItem = await getChecklistItemDetailOrThrow(itemId, pool)
+
+  emitBoardUpdate({
+    boardId: existing.board_id,
+    entity: 'checklist',
+    action: 'updated',
+    entityId: itemId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  if (
+    input.assigneeId !== undefined &&
+    input.assigneeId !== null &&
+    input.assigneeId !== existing.assignee_id
+  ) {
+    await dispatchNotificationBestEffort(
+      {
+        eventType: 'checklist_item_assigned',
+        actorId: user.id,
+        recipientUserIds: [input.assigneeId],
+        entityType: 'checklist_item',
+        entityId: itemId,
+        boardId: existing.board_id,
+        cardId: existing.card_id,
+        title: 'Te asignaron un ítem de checklist',
+        body: `${user.fullName} te asignó "${updatedItem.title}".`,
+        linkPath: `/boards/${existing.board_id}?card=${existing.card_id}`
+      },
+      deps
+    )
+  }
+
+  return updatedItem
 }
 
 export const deleteChecklistItem = async (
@@ -1207,6 +1274,57 @@ export const createCardComment = async (
     [commentId]
   )
   const row = createdRows[0]
+  const mentionUserIds = mentions.map(m => m.userId)
+  const bodySnippet = trimmedBody.slice(0, 140)
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'comment',
+    action: 'commented',
+    entityId: commentId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  if (mentionUserIds.length > 0) {
+    await dispatchNotificationBestEffort(
+      {
+        eventType: 'mention',
+        actorId: user.id,
+        recipientUserIds: mentionUserIds,
+        entityType: 'card',
+        entityId: cardId,
+        boardId: card.board_id,
+        cardId,
+        title: `Te mencionaron en "${card.title}"`,
+        body: `${user.fullName}: ${bodySnippet}`,
+        linkPath: `/boards/${card.board_id}?card=${cardId}`
+      },
+      deps
+    )
+  }
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [
+        { entityType: 'card', entityId: cardId },
+        { entityType: 'list', entityId: card.list_id },
+        { entityType: 'board', entityId: card.board_id }
+      ],
+      actorId: user.id,
+      eventType: 'card_comment',
+      entityType: 'card',
+      entityId: cardId,
+      boardId: card.board_id,
+      cardId,
+      title: `Nuevo comentario en "${card.title}"`,
+      body: `${user.fullName}: ${bodySnippet}`,
+      linkPath: `/boards/${card.board_id}?card=${cardId}`,
+      excludeUserIds: mentionUserIds
+    },
+    deps
+  )
+
   return {
     comment: {
       id: row.id,
@@ -1285,6 +1403,15 @@ export const updateCardComment = async (
   const reactionsMap = buildCommentReactionsMap(reactionRows, user.id)
   const row = updatedRows[0]
 
+  emitBoardUpdate({
+    boardId: existing.board_id,
+    entity: 'comment',
+    action: 'updated',
+    entityId: commentId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return {
     id: row.id,
     cardId: row.card_id,
@@ -1339,6 +1466,16 @@ export const deleteCardComment = async (
   }
 
   await pool.execute('DELETE FROM comments WHERE id = ?', [commentId])
+
+  emitBoardUpdate({
+    boardId: existing.board_id,
+    entity: 'comment',
+    action: 'deleted',
+    entityId: commentId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return { commentId, deleted: true }
 }
 

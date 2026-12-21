@@ -4,8 +4,13 @@ import path from 'node:path'
 import type { PoolConnection, ResultSetHeader } from 'mysql2/promise'
 import { loadAppConfig } from '@/config/env'
 import { getPool } from '@/db/pool'
+import { emitBoardUpdate } from '@/realtime/socketServer'
 import { toIsoDateString } from '@/services/authService'
 import { triggerBoardAutomations } from '@/services/automationService'
+import {
+  dispatchNotificationBestEffort,
+  notifyWatchedEntitiesBestEffort
+} from '@/services/notificationService'
 import {
   buildInPlaceholders,
   mapCardRowToSummary,
@@ -347,6 +352,34 @@ export const createCard = async (
   )
 
   const created = await getCardRowOrThrow(cardId, pool)
+
+  emitBoardUpdate({
+    boardId: list.board_id,
+    entity: 'card',
+    action: 'created',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [
+        { entityType: 'list', entityId: listId },
+        { entityType: 'board', entityId: list.board_id }
+      ],
+      actorId: user.id,
+      entityType: 'card',
+      entityId: cardId,
+      boardId: list.board_id,
+      cardId,
+      title: `Nueva tarjeta "${trimmedTitle}"`,
+      body: `${user.fullName} creó una tarjeta en "${list.title}".`,
+      linkPath: `/boards/${list.board_id}?card=${cardId}`
+    },
+    deps
+  )
+
   return mapCardRowToSummary(created)
 }
 
@@ -773,6 +806,35 @@ export const updateCard = async (
   }
 
   const updated = await getCardRowOrThrow(cardId, pool)
+
+  emitBoardUpdate({
+    boardId: existing.board_id,
+    entity: 'card',
+    action: 'updated',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [
+        { entityType: 'card', entityId: cardId },
+        { entityType: 'list', entityId: existing.list_id },
+        { entityType: 'board', entityId: existing.board_id }
+      ],
+      actorId: user.id,
+      entityType: 'card',
+      entityId: cardId,
+      boardId: existing.board_id,
+      cardId,
+      title: `Tarjeta actualizada: "${updated.title}"`,
+      body: `${user.fullName} realizó cambios en esta tarjeta.`,
+      linkPath: `/boards/${existing.board_id}?card=${cardId}`
+    },
+    deps
+  )
+
   return mapCardRowToSummary(updated)
 }
 
@@ -877,6 +939,45 @@ export const moveCard = async (
     deps
   )
 
+  const eventTimestamp = new Date().toISOString()
+  emitBoardUpdate({
+    boardId: targetList.board_id,
+    entity: 'card',
+    action: 'moved',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: eventTimestamp
+  })
+  if (isCrossBoard) {
+    emitBoardUpdate({
+      boardId: card.board_id,
+      entity: 'card',
+      action: 'moved',
+      entityId: cardId,
+      actorId: user.id,
+      timestamp: eventTimestamp
+    })
+  }
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [
+        { entityType: 'card', entityId: cardId },
+        { entityType: 'list', entityId: targetList.id },
+        { entityType: 'board', entityId: targetList.board_id }
+      ],
+      actorId: user.id,
+      entityType: 'card',
+      entityId: cardId,
+      boardId: targetList.board_id,
+      cardId,
+      title: `Tarjeta movida: "${card.title}"`,
+      body: `${user.fullName} movió la tarjeta a "${targetList.title}".`,
+      linkPath: `/boards/${targetList.board_id}?card=${cardId}`
+    },
+    deps
+  )
+
   return { card: mapCardRowToSummary(updated), activityId }
 }
 
@@ -975,6 +1076,7 @@ export const copyCard = async (
     }
   }
 
+  let copiedCardSummary: CardSummaryItem
   let connection: PoolConnection | null = null
   try {
     connection = await pool.getConnection()
@@ -1251,7 +1353,7 @@ export const copyCard = async (
 
     const createdCard = await getCardRowOrThrow(newCardId, connection)
     await connection.commit()
-    return { card: mapCardRowToSummary(createdCard), copiedCounts }
+    copiedCardSummary = mapCardRowToSummary(createdCard)
   } catch (err) {
     if (connection) {
       await connection.rollback()
@@ -1265,6 +1367,17 @@ export const copyCard = async (
       connection.release()
     }
   }
+
+  emitBoardUpdate({
+    boardId: targetList.board_id,
+    entity: 'card',
+    action: 'created',
+    entityId: copiedCardSummary.id,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  return { card: copiedCardSummary, copiedCounts }
 }
 
 export const convertCardToTemplate = async (
@@ -1284,6 +1397,35 @@ export const convertCardToTemplate = async (
   )
 
   const updated = await getCardRowOrThrow(cardId, pool)
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'updated',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [
+        { entityType: 'card', entityId: cardId },
+        { entityType: 'list', entityId: card.list_id },
+        { entityType: 'board', entityId: card.board_id }
+      ],
+      actorId: user.id,
+      entityType: 'card',
+      entityId: cardId,
+      boardId: card.board_id,
+      cardId,
+      title: `Tarjeta actualizada: "${updated.title}"`,
+      body: `${user.fullName} realizó cambios en esta tarjeta.`,
+      linkPath: `/boards/${card.board_id}?card=${cardId}`
+    },
+    deps
+  )
+
   return mapCardRowToSummary(updated)
 }
 
@@ -1304,6 +1446,35 @@ export const revertCardFromTemplate = async (
   )
 
   const updated = await getCardRowOrThrow(cardId, pool)
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'updated',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  await notifyWatchedEntitiesBestEffort(
+    {
+      entities: [
+        { entityType: 'card', entityId: cardId },
+        { entityType: 'list', entityId: card.list_id },
+        { entityType: 'board', entityId: card.board_id }
+      ],
+      actorId: user.id,
+      entityType: 'card',
+      entityId: cardId,
+      boardId: card.board_id,
+      cardId,
+      title: `Tarjeta actualizada: "${updated.title}"`,
+      body: `${user.fullName} realizó cambios en esta tarjeta.`,
+      linkPath: `/boards/${card.board_id}?card=${cardId}`
+    },
+    deps
+  )
+
   return mapCardRowToSummary(updated)
 }
 
@@ -1478,6 +1649,16 @@ export const archiveCard = async (
   )
 
   const updated = await getCardRowOrThrow(cardId, pool)
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'archived',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return { card: mapCardRowToSummary(updated), activityId }
 }
 
@@ -1510,6 +1691,16 @@ export const restoreCard = async (
   )
 
   const restored = await getCardRowOrThrow(cardId, pool)
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'restored',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
   return mapCardRowToSummary(restored)
 }
 
@@ -1571,6 +1762,15 @@ export const deleteCardPermanently = async (
       await safeUnlinkFile(resolved)
     }
   }
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'deleted',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
 
   return { cardId, deleted: true }
 }
@@ -1692,6 +1892,31 @@ export const assignMemberToCard = async (
     [cardId, memberUserId]
   )
 
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'assigned',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
+
+  await dispatchNotificationBestEffort(
+    {
+      eventType: 'card_assigned',
+      actorId: user.id,
+      recipientUserIds: [memberUserId],
+      entityType: 'card',
+      entityId: cardId,
+      boardId: card.board_id,
+      cardId,
+      title: `Te asignaron a "${card.title}"`,
+      body: `${user.fullName} te asignó a esta tarjeta.`,
+      linkPath: `/boards/${card.board_id}?card=${cardId}`
+    },
+    deps
+  )
+
   return {
     cardId,
     member: {
@@ -1717,6 +1942,15 @@ export const removeMemberFromCard = async (
     cardId,
     memberUserId
   ])
+
+  emitBoardUpdate({
+    boardId: card.board_id,
+    entity: 'card',
+    action: 'updated',
+    entityId: cardId,
+    actorId: user.id,
+    timestamp: new Date().toISOString()
+  })
 
   return { cardId, memberUserId, removed: true }
 }
