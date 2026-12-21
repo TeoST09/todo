@@ -1,4 +1,5 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
+import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import { disconnectBoardSocket } from '@/realtime/boardSocketClient'
 import { hydrateUiFromProfile, resetUiPreferences } from '@/store/slices/uiSlice'
 import type {
   ApiSuccessEnvelope,
@@ -124,6 +125,7 @@ export const logoutUser = createAsyncThunk<void, void>(
     } catch {
       // Limpiar sesión local incluso si la sesión en servidor ya expiró
     } finally {
+      disconnectBoardSocket()
       clearUserUiStorage()
       dispatch(resetUiPreferences())
     }
@@ -135,6 +137,11 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     clearAuthError: state => {
+      state.error = null
+    },
+    setAuthUser: (state, action: PayloadAction<UserProfile>) => {
+      state.user = action.payload
+      state.initialized = true
       state.error = null
     },
     forceSignOut: state => {
@@ -234,6 +241,6 @@ const authSlice = createSlice({
   }
 })
 
-export const { clearAuthError, forceSignOut } = authSlice.actions
+export const { clearAuthError, forceSignOut, setAuthUser } = authSlice.actions
 
 export const authReducer = authSlice.reducer

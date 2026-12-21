@@ -1,7 +1,5 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { Card } from '@/components/General/Card'
-import { EmptyState } from '@/components/General/EmptyState'
 import { Loader } from '@/components/General/Loader'
 import { AppShell } from '@/components/Layout/AppShell'
 import { useAppSelector, useTranslate } from '@/store/hooks'
@@ -49,20 +47,15 @@ const MyCardsIndex = lazy(() =>
 const WorkspaceViewsIndex = lazy(() =>
   import('@/views/Workspaces/Views').then(module => ({ default: module.WorkspaceViewsIndex }))
 )
-
-const SectionPlaceholder = () => {
-  const { t } = useTranslate()
-  return (
-    <div className="tk-page">
-      <Card padding="lg">
-        <EmptyState
-          title={t('placeholder.sectionTitle')}
-          description={t('placeholder.sectionDescription')}
-        />
-      </Card>
-    </div>
-  )
-}
+const SettingsIndex = lazy(() =>
+  import('@/views/Settings/Index').then(module => ({ default: module.SettingsIndex }))
+)
+const SettingsActivity = lazy(() =>
+  import('@/views/Settings/Activity').then(module => ({ default: module.SettingsActivity }))
+)
+const AdminIndex = lazy(() =>
+  import('@/views/Admin/Index').then(module => ({ default: module.AdminIndex }))
+)
 
 export const ProtectedRoute = ({ children }: RouteGuardProps) => {
   const user = useAppSelector(state => state.auth.user)
@@ -156,11 +149,11 @@ export const AppRoutes = () => {
           <Route path="/workspaces/:workspaceId/views" element={<WorkspaceViewsIndex />} />
           <Route path="/search" element={<SearchIndex />} />
           <Route path="/invitations/accept" element={<AcceptInvitation />} />
-          <Route path="/settings" element={<SectionPlaceholder />} />
-          <Route path="/settings/profile" element={<SectionPlaceholder />} />
-          <Route path="/settings/activity" element={<SectionPlaceholder />} />
+          <Route path="/settings" element={<SettingsIndex />} />
+          <Route path="/settings/profile" element={<SettingsIndex />} />
+          <Route path="/settings/activity" element={<SettingsActivity />} />
           <Route path="/my-cards" element={<MyCardsIndex />} />
-          <Route path="/admin" element={<SectionPlaceholder />} />
+          <Route path="/admin" element={<AdminIndex />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

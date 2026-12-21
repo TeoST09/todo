@@ -447,7 +447,7 @@ export interface TopBarProps {
   onOpenHelpCenter: (initialTab?: HelpCenterTab) => void
   onOpenChangelog: () => void
   onRequestLogout: () => void
-  unreadNotificationsCount: number
+  unreadNotificationsCount?: number
 }
 
 export interface SidebarProps {

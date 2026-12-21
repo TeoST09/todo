@@ -123,6 +123,7 @@ const initialState: KanbanSliceState = {
   archivedCards: [],
   archivedLoading: false,
   activeArchivedRequestId: null,
+  activeBoardRequestId: null,
   loading: false,
   error: null,
   submitting: false,
@@ -773,6 +774,10 @@ export const fetchKanbanBoardActivity = createAsyncThunk<
       {
         params: {
           onlyComments: payload.onlyComments ? 'true' : 'false',
+          actorId: payload.actorId || undefined,
+          actionType: payload.actionType || undefined,
+          from: payload.from || undefined,
+          to: payload.to || undefined,
           limit: payload.limit ?? 50,
           offset: payload.offset ?? 0
         },
@@ -911,12 +916,17 @@ const kanbanSlice = createSlice({
   extraReducers: builder => {
     builder
       .addCase(fetchKanbanBoard.pending, (state, action) => {
+        state.activeBoardRequestId = action.meta.requestId
         if (!action.meta.arg.background) {
           state.loading = true
           state.error = null
         }
       })
       .addCase(fetchKanbanBoard.fulfilled, (state, action) => {
+        if (state.activeBoardRequestId !== action.meta.requestId) {
+          return
+        }
+        state.activeBoardRequestId = null
         const { full, detail, isPublicRoute } = action.payload
         state.loading = false
         state.error = null
@@ -940,6 +950,10 @@ const kanbanSlice = createSlice({
         state.pendingListReorderRollbacks = {}
       })
       .addCase(fetchKanbanBoard.rejected, (state, action) => {
+        if (state.activeBoardRequestId !== action.meta.requestId) {
+          return
+        }
+        state.activeBoardRequestId = null
         if (action.meta.aborted) {
           return
         }
@@ -1642,8 +1656,12 @@ const kanbanSlice = createSlice({
         }
       })
 
-      .addCase(undoKanbanActivity.fulfilled, state => {
+      .addCase(undoKanbanActivity.fulfilled, (state, action) => {
         state.lastUndo = null
+        const targetItem = state.activityItems.find(item => item.id === action.payload.activityId)
+        if (targetItem) {
+          targetItem.undoneAt = action.payload.undoneAt
+        }
       })
 
       .addCase(forceSignOut, () => initialState)

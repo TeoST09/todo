@@ -3,6 +3,10 @@ import type { ApiErrorPayload, AuthSliceState } from '@/types/auth'
 import type { CardDetailSliceState } from '@/types/cardDetail'
 import type { AutomationSliceState, InboxPlannerSliceState } from '@/types/inboxPlannerAutomation'
 import type { KanbanSliceState } from '@/types/kanban'
+import type {
+  RealtimeNotificationsSliceState,
+  SettingsAdminSliceState
+} from '@/types/realtimeAdminSettings'
 import type { ViewsAndSearchSliceState } from '@/types/viewsAndSearch'
 import type { WorkspaceSliceState } from '@/types/workspace'
 
@@ -71,6 +75,23 @@ export interface AutomationThunkConfig {
     automation: AutomationSliceState
   }
   rejectValue: ApiErrorPayload
+}
+
+export interface RealtimeNotificationsThunkConfig {
+  state: {
+    auth: AuthSliceState
+    realtimeNotifications: RealtimeNotificationsSliceState
+  }
+  rejectValue: string
+}
+
+export interface SettingsAdminThunkConfig {
+  state: {
+    auth: AuthSliceState
+    settingsAdmin: SettingsAdminSliceState
+    workspaces: WorkspaceSliceState
+  }
+  rejectValue: string
 }
 
 export interface AbortableRequest {

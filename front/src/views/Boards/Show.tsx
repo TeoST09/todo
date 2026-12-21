@@ -35,7 +35,7 @@ import {
   FiX,
   FiZap
 } from 'react-icons/fi'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { CardDetailModal } from '@/components/Cards/CardDetailModal'
 import { QuickCardActionsPopover } from '@/components/Cards/QuickCardActionsPopover'
@@ -64,10 +64,17 @@ import { BoardFilterBar } from '@/components/Views/BoardFilterBar'
 import { BoardMapView } from '@/components/Views/BoardMapView'
 import { BoardTableView } from '@/components/Views/BoardTableView'
 import { BoardTimelineView } from '@/components/Views/BoardTimelineView'
+import {
+  connectBoardSocket,
+  joinBoardRoom,
+  leaveBoardRoom,
+  subscribeBoardSocket
+} from '@/realtime/boardSocketClient'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
 import { fetchBoardAutomations, runAutomationRule } from '@/store/slices/automationSlice'
 import {
   applyCardSummaryPatch,
+  fetchCardDetail,
   toggleCardLabel,
   toggleCardMember,
   toggleCardVote,
@@ -88,6 +95,11 @@ import {
   undoKanbanActivity,
   updateKanbanBoard
 } from '@/store/slices/kanbanSlice'
+import {
+  clearBoardPresence,
+  setBoardPresence,
+  setCardEditingPeers
+} from '@/store/slices/realtimeNotificationsSlice'
 import { clearBoardViewState, fetchBoardView } from '@/store/slices/viewsAndSearchSlice'
 import { fetchWorkspaces } from '@/store/slices/workspaceSlice'
 import type {
@@ -119,6 +131,7 @@ import type {
   ResizablePaneKey,
   UpgradeNoticeState
 } from '@/types/kanban'
+import type { AbortableRequestHandle } from '@/types/realtimeAdminSettings'
 import type { PlanTier } from '@/types/ui'
 import type {
   CalendarDisplayMode,
@@ -163,9 +176,12 @@ const isEditableElement = (target: EventTarget | null): boolean => {
 
 export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const { boardId, shareToken, cardId } = useParams<BoardRouteParamsFull>()
+  const [searchParams] = useSearchParams()
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const { t } = useTranslate()
+
+  const highlightedActivityId = searchParams.get('activity')
 
   const user = useAppSelector(state => state.auth.user)
   const reduceMotion = useAppSelector(state => state.ui.reduceMotion)
@@ -249,6 +265,21 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
 
   const dragResizeRef = useRef<PaneResizeDragState | null>(null)
   const resizeCleanupRef = useRef<(() => void) | null>(null)
+  const openCardIdRef = useRef<string | null>(openCardId)
+  openCardIdRef.current = openCardId
+  const boardRefreshTimerRef = useRef<number | null>(null)
+  const backgroundBoardRequestRef = useRef<AbortableRequestHandle | null>(null)
+  const backgroundCardRequestRef = useRef<AbortableRequestHandle | null>(null)
+
+  const triggerBackgroundBoardRefresh = useCallback(
+    (targetBoardId: string) => {
+      backgroundBoardRequestRef.current?.abort()
+      backgroundBoardRequestRef.current = dispatch(
+        fetchKanbanBoard({ boardId: targetBoardId, background: true })
+      )
+    },
+    [dispatch]
+  )
 
   useEffect(
     () => () => {
@@ -267,6 +298,10 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     const request = dispatch(fetchKanbanBoard(effectivePublicRoute ? { shareToken } : { boardId }))
     return () => {
       request.abort()
+      backgroundBoardRequestRef.current?.abort()
+      backgroundBoardRequestRef.current = null
+      backgroundCardRequestRef.current?.abort()
+      backgroundCardRequestRef.current = null
       dispatch(clearKanbanState())
     }
   }, [boardId, dispatch, effectivePublicRoute, shareToken])
@@ -280,6 +315,83 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
       request.abort()
     }
   }, [board?.id, dispatch, effectivePublicRoute])
+
+  useEffect(() => {
+    if (!highlightedActivityId || effectivePublicRoute || !board?.id) {
+      return
+    }
+    setMenuSection('activity')
+    setMenuOpen(true)
+  }, [board?.id, effectivePublicRoute, highlightedActivityId])
+
+  useEffect(() => {
+    if (effectivePublicRoute || !board?.id || !user?.id) {
+      return undefined
+    }
+
+    const activeBoardId = board.id
+    const currentUserId = user.id
+
+    connectBoardSocket()
+    const unsubscribe = subscribeBoardSocket({
+      onBoardPresence: payload => {
+        if (payload.boardId === activeBoardId) {
+          dispatch(setBoardPresence(payload))
+        }
+      },
+      onCardEditingPeers: payload => {
+        if (payload.boardId === activeBoardId) {
+          dispatch(setCardEditingPeers(payload))
+        }
+      },
+      onBoardChanged: payload => {
+        if (payload.boardId !== activeBoardId) {
+          return
+        }
+        if (payload.actorId && payload.actorId === currentUserId) {
+          return
+        }
+
+        if (boardRefreshTimerRef.current !== null) {
+          window.clearTimeout(boardRefreshTimerRef.current)
+        }
+
+        boardRefreshTimerRef.current = window.setTimeout(() => {
+          boardRefreshTimerRef.current = null
+          triggerBackgroundBoardRefresh(activeBoardId)
+          const currentOpenCardId = openCardIdRef.current
+          if (
+            currentOpenCardId &&
+            (payload.entity === 'card' ||
+              payload.entity === 'comment' ||
+              payload.entity === 'checklist') &&
+            (payload.entity !== 'card' || payload.entityId === currentOpenCardId)
+          ) {
+            backgroundCardRequestRef.current?.abort()
+            backgroundCardRequestRef.current = dispatch(
+              fetchCardDetail({ cardId: currentOpenCardId, background: true })
+            )
+          }
+        }, 200)
+      }
+    })
+
+    joinBoardRoom(activeBoardId)
+
+    return () => {
+      if (boardRefreshTimerRef.current !== null) {
+        window.clearTimeout(boardRefreshTimerRef.current)
+        boardRefreshTimerRef.current = null
+      }
+      backgroundBoardRequestRef.current?.abort()
+      backgroundBoardRequestRef.current = null
+      backgroundCardRequestRef.current?.abort()
+      backgroundCardRequestRef.current = null
+      unsubscribe()
+      leaveBoardRoom(activeBoardId)
+      dispatch(clearBoardPresence(activeBoardId))
+    }
+  }, [board?.id, dispatch, effectivePublicRoute, triggerBackgroundBoardRefresh, user?.id])
 
   const workspacePlanTier = workspace?.planTier ?? null
   const workspacePreviousPlanTier = workspace?.previousPlanTier ?? null
@@ -361,13 +473,13 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
       if (undoKanbanActivity.fulfilled.match(result)) {
         toast.success(t('kanban.undo.success'))
         if (board?.id) {
-          void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
+          triggerBackgroundBoardRefresh(board.id)
         }
       } else {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
     },
-    [board?.id, dispatch, t]
+    [board?.id, dispatch, t, triggerBackgroundBoardRefresh]
   )
 
   const showUndoToast = useCallback(
@@ -489,7 +601,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         setRedoStack(prev => [entry, ...prev].slice(0, 25))
         toast.success(t('kanban.undo.success'))
         if (board?.id) {
-          void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
+          triggerBackgroundBoardRefresh(board.id)
         }
       } else {
         toast.error(result.payload?.message ?? t('errors.generic'))
@@ -512,7 +624,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
     }
-  }, [board?.id, dispatch, t, undoStack])
+  }, [board?.id, dispatch, t, triggerBackgroundBoardRefresh, undoStack])
 
   const handleRedoLatest = useCallback(async () => {
     const entry = redoStack[0]
@@ -1069,6 +1181,25 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     setMenuOpen(true)
   }, [])
 
+  const handleOpenHeaderAutomation = useCallback(() => {
+    setAutomationPreset(null)
+    setMenuSection('automation')
+    setMenuOpen(true)
+  }, [])
+
+  const handleToggleFilter = useCallback(() => {
+    setFilterOpen(prev => !prev)
+  }, [])
+
+  const handleOpenShare = useCallback(() => {
+    setShareOpen(true)
+  }, [])
+
+  const handleToggleMenu = useCallback(() => {
+    setMenuSection('root')
+    setMenuOpen(prev => !prev)
+  }, [])
+
   const handleRequestUpgrade = useCallback((featureName: string, requiredPlan: PlanTier) => {
     setUpgradeNotice({ featureName, requiredPlan })
   }, [])
@@ -1274,31 +1405,31 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         } else {
           toast.info(result.payload.skippedReason ?? t('automation.toast.ruleSkipped'))
         }
-        void dispatch(fetchKanbanBoard({ boardId: loadedBoardId, background: true }))
+        triggerBackgroundBoardRefresh(loadedBoardId)
         void dispatch(fetchBoardAutomations(loadedBoardId))
       } else {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
     },
-    [dispatch, loadedBoardId, t]
+    [dispatch, loadedBoardId, t, triggerBackgroundBoardRefresh]
   )
 
   const handleMovedFromInbox = useCallback(
     (targetBoardId: string) => {
       if (loadedBoardId && targetBoardId === loadedBoardId) {
-        void dispatch(fetchKanbanBoard({ boardId: loadedBoardId, background: true }))
+        triggerBackgroundBoardRefresh(loadedBoardId)
       }
     },
-    [dispatch, loadedBoardId]
+    [loadedBoardId, triggerBackgroundBoardRefresh]
   )
 
   const handlePlannerCardUpdated = useCallback(
     (_updatedCardId: string, updatedBoardId: string) => {
       if (loadedBoardId && updatedBoardId === loadedBoardId) {
-        void dispatch(fetchKanbanBoard({ boardId: loadedBoardId, background: true }))
+        triggerBackgroundBoardRefresh(loadedBoardId)
       }
     },
-    [dispatch, loadedBoardId]
+    [loadedBoardId, triggerBackgroundBoardRefresh]
   )
 
   const handleCloseInboxPane = useCallback(() => {
@@ -1599,13 +1730,10 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           onToggleStar={handleToggleStar}
           onChangeVisibility={handleChangeVisibility}
           onSelectView={handleSelectView}
-          onOpenAutomation={() => handleOpenAutomation()}
-          onToggleFilter={() => setFilterOpen(prev => !prev)}
-          onOpenShare={() => setShareOpen(true)}
-          onToggleMenu={() => {
-            setMenuSection('root')
-            setMenuOpen(prev => !prev)
-          }}
+          onOpenAutomation={handleOpenHeaderAutomation}
+          onToggleFilter={handleToggleFilter}
+          onOpenShare={handleOpenShare}
+          onToggleMenu={handleToggleMenu}
           onRequestUpgrade={handleRequestUpgrade}
         />
 
@@ -2007,6 +2135,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
                 open={menuOpen}
                 initialSection={menuSection}
                 automationPreset={automationPreset}
+                highlightedActivityId={highlightedActivityId}
                 board={board}
                 workspace={workspace}
                 workspaces={workspaces}

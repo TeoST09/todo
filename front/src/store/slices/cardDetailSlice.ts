@@ -654,6 +654,12 @@ const cardDetailSlice = createSlice({
       }
       state.conflict = null
     },
+    acknowledgeConflictVersion: state => {
+      if (state.card && state.conflict?.latestCard) {
+        state.card.version = state.conflict.latestCard.version
+      }
+      state.conflict = null
+    },
     applyCardSummaryPatch: (state, action: PayloadAction<CardSummaryItem>) => {
       if (state.card && state.card.id === action.payload.id) {
         state.card = mergeSummaryIntoDetail(state.card, action.payload)
@@ -664,9 +670,11 @@ const cardDetailSlice = createSlice({
     builder
       .addCase(fetchCardDetail.pending, (state, action) => {
         state.activeRequestId = action.meta.requestId
-        state.loading = true
-        state.error = null
-        state.conflict = null
+        if (!action.meta.arg.background) {
+          state.loading = true
+          state.error = null
+          state.conflict = null
+        }
       })
       .addCase(fetchCardDetail.fulfilled, (state, action) => {
         if (state.activeRequestId !== action.meta.requestId) {
@@ -675,7 +683,9 @@ const cardDetailSlice = createSlice({
         state.activeRequestId = null
         state.loading = false
         state.error = null
-        state.conflict = null
+        if (!action.meta.arg.background) {
+          state.conflict = null
+        }
         state.card = action.payload
       })
       .addCase(fetchCardDetail.rejected, (state, action) => {
@@ -984,6 +994,7 @@ export const {
   clearCardDetail,
   clearCardConflict,
   acceptLatestConflictCard,
+  acknowledgeConflictVersion,
   applyCardSummaryPatch
 } = cardDetailSlice.actions
 

@@ -1,3 +1,4 @@
+import type { PresenceUserSummary } from '@/types/realtimeAdminSettings'
 import type { PlanTier } from '@/types/ui'
 import type { TemplateCategory, TemplateSummaryItem } from '@/types/template'
 import type {
@@ -269,6 +270,7 @@ export interface BoardActivityItem {
   metadata: Record<string, unknown> | null
   actor: BoardActivityActor | null
   createdAt: string
+  undoneAt?: string | null
 }
 
 export interface BoardActivityPagination {
@@ -660,6 +662,10 @@ export interface RemoveBoardMemberPayload {
 export interface FetchBoardActivityPayload {
   boardId: string
   onlyComments?: boolean
+  actorId?: string
+  actionType?: string
+  from?: string
+  to?: string
   limit?: number
   offset?: number
 }
@@ -757,6 +763,7 @@ export interface KanbanSliceState {
   archivedCards: ArchivedCardItem[]
   archivedLoading: boolean
   activeArchivedRequestId: string | null
+  activeBoardRequestId: string | null
   loading: boolean
   error: string | null
   submitting: boolean
@@ -827,6 +834,7 @@ export interface BoardHeaderProps {
   filterOpen: boolean
   activeFiltersCount: number
   menuOpen: boolean
+  presenceUsers?: PresenceUserSummary[]
   onRenameBoard: (nextTitle: string) => Promise<void>
   onToggleStar: () => Promise<void>
   onChangeVisibility: (visibility: BoardVisibility) => Promise<void>
@@ -842,6 +850,7 @@ export interface BoardMenuDrawerProps {
   open: boolean
   initialSection: BoardMenuSection
   automationPreset?: string | null
+  highlightedActivityId?: string | null
   board: BoardRecordSummary
   workspace: BoardFullWorkspaceSummary
   workspaces: WorkspaceListItem[]

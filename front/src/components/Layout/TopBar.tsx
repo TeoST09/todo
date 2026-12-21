@@ -3,6 +3,7 @@ import {
   FiActivity,
   FiBell,
   FiBookOpen,
+  FiCheck,
   FiCheckSquare,
   FiCommand,
   FiCompass,
@@ -25,13 +26,22 @@ import {
   FiUser
 } from 'react-icons/fi'
 import { Link, useNavigate } from 'react-router-dom'
+import { toast } from 'react-toastify'
+import { Btn } from '@/components/General/Btn'
 import { Dropdown } from '@/components/General/Dropdown'
+import { Loader } from '@/components/General/Loader'
 import logoUrl from '@/resources/img/logo.svg'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  setNotificationFilterMode
+} from '@/store/slices/realtimeNotificationsSlice'
 import { setTheme } from '@/store/slices/uiSlice'
 import { setMobileSidebarOpen } from '@/store/slices/workspaceSlice'
 import type { ApiSuccessEnvelope } from '@/types/auth'
 import type { DropdownItem } from '@/types/components'
+import type { NotificationItem } from '@/types/realtimeAdminSettings'
 import type {
   GlobalSearchBoardHit,
   GlobalSearchCardHit,
@@ -72,6 +82,12 @@ export const TopBar = ({
   const theme = useAppSelector(state => state.ui.theme)
   const workspaces = useAppSelector(state => state.workspaces.workspaces)
   const mobileSidebarOpen = useAppSelector(state => state.workspaces.mobileSidebarOpen)
+  const notifications = useAppSelector(state => state.realtimeNotifications.notifications)
+  const storeUnreadCount = useAppSelector(state => state.realtimeNotifications.unreadCount)
+  const notificationFilter = useAppSelector(state => state.realtimeNotifications.filterMode)
+  const notificationsLoading = useAppSelector(state => state.realtimeNotifications.loading)
+  const markingAllNotifications = useAppSelector(state => state.realtimeNotifications.markingAll)
+  const markingNotificationIds = useAppSelector(state => state.realtimeNotifications.markingIds)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
@@ -80,9 +96,21 @@ export const TopBar = ({
   const [quickSearchCards, setQuickSearchCards] = useState<GlobalSearchCardHit[]>([])
   const [hasQuickSearchResponse, setHasQuickSearchResponse] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [desktopPermission, setDesktopPermission] = useState<NotificationPermission>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'denied'
+  )
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const searchContainerRef = useRef<HTMLDivElement | null>(null)
   const notificationsRef = useRef<HTMLDivElement | null>(null)
+
+  const effectiveUnreadCount = unreadNotificationsCount ?? storeUnreadCount
+  const supportsDesktopNotifications = typeof window !== 'undefined' && 'Notification' in window
+
+  const visibleNotifications = useMemo(
+    () =>
+      notificationFilter === 'unread' ? notifications.filter(item => !item.isRead) : notifications,
+    [notificationFilter, notifications]
+  )
 
   const shortcutsEnabled = user?.keyboardShortcutsEnabled !== false
 
@@ -324,6 +352,42 @@ export const TopBar = ({
     navigate(encoded ? `/search?q=${encoded}` : '/search')
   }
 
+  const handleRequestDesktopPermission = async () => {
+    if (!supportsDesktopNotifications) {
+      return
+    }
+    try {
+      const result = await Notification.requestPermission()
+      setDesktopPermission(result)
+      if (result === 'granted') {
+        toast.success(t('notifications.desktopGranted'))
+      } else {
+        toast.info(t('notifications.desktopDenied'))
+      }
+    } catch {
+      toast.error(t('errors.generic'))
+    }
+  }
+
+  const handleMarkAllRead = async () => {
+    const result = await dispatch(markAllNotificationsRead())
+    if (markAllNotificationsRead.fulfilled.match(result)) {
+      toast.success(t('notifications.markedAllRead'))
+    } else {
+      toast.error(result.payload ?? t('errors.generic'))
+    }
+  }
+
+  const handleSelectNotification = (item: NotificationItem) => {
+    if (!item.isRead) {
+      void dispatch(markNotificationRead(item.id))
+    }
+    if (item.linkPath) {
+      setNotificationsOpen(false)
+      navigate(item.linkPath)
+    }
+  }
+
   return (
     <header className="tk-app-topbar">
       <div className="tk-app-topbar__left">
@@ -516,9 +580,9 @@ export const TopBar = ({
             onClick={() => setNotificationsOpen(prev => !prev)}
           >
             <FiBell aria-hidden="true" />
-            {unreadNotificationsCount > 0 && (
-              <span className="tk-notification-badge" aria-label={String(unreadNotificationsCount)}>
-                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+            {effectiveUnreadCount > 0 && (
+              <span className="tk-notification-badge" aria-label={String(effectiveUnreadCount)}>
+                {effectiveUnreadCount > 99 ? '99+' : effectiveUnreadCount}
               </span>
             )}
           </button>
@@ -531,8 +595,128 @@ export const TopBar = ({
             >
               <div className="tk-notifications-popover__header">
                 <span>{t('topbar.notificationsTitle')}</span>
+                <div className="tk-notifications-popover__header-actions">
+                  {effectiveUnreadCount > 0 && (
+                    <Btn
+                      variant="ghost"
+                      size="sm"
+                      loading={markingAllNotifications}
+                      onClick={() => void handleMarkAllRead()}
+                    >
+                      {t('notifications.markAllRead')}
+                    </Btn>
+                  )}
+                </div>
               </div>
-              <p className="tk-notifications-popover__empty">{t('topbar.notificationsEmpty')}</p>
+
+              <div className="tk-notifications-popover__tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={notificationFilter === 'all'}
+                  className={[
+                    'tk-notifications-popover__tab',
+                    notificationFilter === 'all' ? 'tk-notifications-popover__tab--active' : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => dispatch(setNotificationFilterMode('all'))}
+                >
+                  {t('notifications.filterAll')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={notificationFilter === 'unread'}
+                  className={[
+                    'tk-notifications-popover__tab',
+                    notificationFilter === 'unread' ? 'tk-notifications-popover__tab--active' : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => dispatch(setNotificationFilterMode('unread'))}
+                >
+                  {t('notifications.filterUnread')}
+                </button>
+              </div>
+
+              {supportsDesktopNotifications && desktopPermission === 'default' && (
+                <div className="tk-notifications-popover__desktop-banner">
+                  <span>{t('notifications.desktopPrompt')}</span>
+                  <Btn
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleRequestDesktopPermission()}
+                  >
+                    {t('notifications.enableDesktop')}
+                  </Btn>
+                </div>
+              )}
+
+              {notificationsLoading && notifications.length === 0 ? (
+                <div className="tk-notifications-popover__loader">
+                  <Loader label={t('common.loading')} />
+                </div>
+              ) : visibleNotifications.length === 0 ? (
+                <p className="tk-notifications-popover__empty">
+                  {notificationFilter === 'unread'
+                    ? t('notifications.emptyUnread')
+                    : t('topbar.notificationsEmpty')}
+                </p>
+              ) : (
+                <ul className="tk-notifications-popover__list">
+                  {visibleNotifications.map(item => (
+                    <li
+                      key={item.id}
+                      className={[
+                        'tk-notifications-popover__item',
+                        !item.isRead ? 'tk-notifications-popover__item--unread' : ''
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    >
+                      <button
+                        type="button"
+                        className="tk-notifications-popover__item-btn"
+                        onClick={() => handleSelectNotification(item)}
+                      >
+                        <span className="tk-notifications-popover__item-title">{item.title}</span>
+                        {item.body && (
+                          <span className="tk-notifications-popover__item-body">{item.body}</span>
+                        )}
+                        <span className="tk-notifications-popover__item-meta">
+                          {new Date(item.createdAt).toLocaleString()}
+                        </span>
+                      </button>
+
+                      {!item.isRead && (
+                        <button
+                          type="button"
+                          className="tk-icon-btn tk-notifications-popover__read-btn"
+                          aria-label={t('notifications.markReadAria')}
+                          disabled={markingNotificationIds.includes(item.id)}
+                          onClick={() => void dispatch(markNotificationRead(item.id))}
+                        >
+                          <FiCheck aria-hidden="true" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="tk-notifications-popover__footer">
+                <button
+                  type="button"
+                  className="tk-notifications-popover__settings-link"
+                  onClick={() => {
+                    setNotificationsOpen(false)
+                    navigate('/settings?tab=notifications')
+                  }}
+                >
+                  {t('notifications.configureLink')}
+                </button>
+              </div>
             </div>
           )}
         </div>

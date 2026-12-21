@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, Suspense } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { ConfirmDialog } from '@/components/General/ConfirmDialog'
@@ -10,8 +10,18 @@ import { QuickBoardSwitcherModal } from '@/components/Layout/QuickBoardSwitcherM
 import { ShortcutsModal } from '@/components/Layout/ShortcutsModal'
 import { Sidebar } from '@/components/Layout/Sidebar'
 import { TopBar } from '@/components/Layout/TopBar'
+import {
+  connectBoardSocket,
+  disconnectBoardSocket,
+  subscribeBoardSocket
+} from '@/realtime/boardSocketClient'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
 import { logoutUser } from '@/store/slices/authSlice'
+import {
+  fetchNotifications,
+  receiveRealtimeNotification,
+  setSocketConnected
+} from '@/store/slices/realtimeNotificationsSlice'
 import {
   closeCreateModal,
   fetchCatalogMeta,
@@ -38,7 +48,10 @@ export const AppShell = ({ children }: AppShellProps) => {
   const navigate = useNavigate()
   const { t } = useTranslate()
 
-  const user = useAppSelector(state => state.auth.user)
+  const userId = useAppSelector(state => state.auth.user?.id ?? null)
+  const keyboardShortcutsEnabled = useAppSelector(
+    state => state.auth.user?.keyboardShortcutsEnabled
+  )
   const submittingLogout = useAppSelector(state => state.auth.submitting)
   const createModalOpen = useAppSelector(state => state.workspaces.createModalOpen)
   const createModalTab = useAppSelector(state => state.workspaces.createModalTab)
@@ -53,12 +66,50 @@ export const AppShell = ({ children }: AppShellProps) => {
   const [changelogOpen, setChangelogOpen] = useState(false)
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
 
-  const shortcutsEnabled = user?.keyboardShortcutsEnabled !== false
+  const shortcutsEnabled = keyboardShortcutsEnabled !== false
 
   useEffect(() => {
     void dispatch(fetchWorkspaces())
     void dispatch(fetchCatalogMeta())
   }, [dispatch])
+
+  useEffect(() => {
+    if (!userId) {
+      disconnectBoardSocket()
+      return undefined
+    }
+
+    connectBoardSocket()
+    const unsubscribe = subscribeBoardSocket({
+      onConnect: () => {
+        dispatch(setSocketConnected(true))
+      },
+      onDisconnect: () => {
+        dispatch(setSocketConnected(false))
+      },
+      onNotificationNew: payload => {
+        dispatch(receiveRealtimeNotification(payload))
+        if (
+          payload.desktopEnabled &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted'
+        ) {
+          new Notification(payload.title, {
+            body: payload.body ?? undefined
+          })
+        }
+      }
+    })
+
+    const notificationsRequest = dispatch(fetchNotifications({ limit: 30 }))
+
+    return () => {
+      notificationsRequest.abort()
+      unsubscribe()
+      disconnectBoardSocket()
+    }
+  }, [dispatch, userId])
 
   useEffect(() => {
     const handleGlobalShortcut = (event: KeyboardEvent) => {
@@ -82,16 +133,20 @@ export const AppShell = ({ children }: AppShellProps) => {
     return () => window.removeEventListener('keydown', handleGlobalShortcut)
   }, [shortcutsEnabled])
 
-  const handleOpenCreate = (tab: CreateModalTab, workspaceId?: string) => {
-    dispatch(openCreateModal({ tab, workspaceId: workspaceId ?? null }))
-  }
+  const handleOpenCreate = useCallback(
+    (tab: CreateModalTab, workspaceId?: string) => {
+      dispatch(openCreateModal({ tab, workspaceId: workspaceId ?? null }))
+    },
+    [dispatch]
+  )
 
-  const handleOpenHelpCenter = (initialTab: HelpCenterTab = 'guides') => {
+  const handleOpenHelpCenter = useCallback((initialTab: HelpCenterTab = 'guides') => {
     setHelpTab(initialTab)
     setHelpOpen(true)
-  }
+  }, [])
 
   const handleConfirmLogout = async () => {
+    disconnectBoardSocket()
     await dispatch(logoutUser())
     setLogoutDialogOpen(false)
     toast.success(t('auth.logout.success'))
@@ -107,7 +162,6 @@ export const AppShell = ({ children }: AppShellProps) => {
         onOpenHelpCenter={handleOpenHelpCenter}
         onOpenChangelog={() => setChangelogOpen(true)}
         onRequestLogout={() => setLogoutDialogOpen(true)}
-        unreadNotificationsCount={0}
       />
 
       <div className="tk-app-shell__body">

@@ -468,6 +468,7 @@ export interface FetchCardDetailInput {
   fallbackCard?: BoardFullCardItem | null
   fallbackLabels?: BoardLabelItem[]
   isPublicReadOnly?: boolean
+  background?: boolean
 }
 
 export interface StoredCardDraftsMap {

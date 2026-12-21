@@ -46,10 +46,12 @@ import { Btn } from '@/components/General/Btn'
 import { ConfirmDialog } from '@/components/General/ConfirmDialog'
 import { Dropdown } from '@/components/General/Dropdown'
 import { Loader } from '@/components/General/Loader'
+import { startCardEditing, stopCardEditing } from '@/realtime/boardSocketClient'
 import { useAppDispatch, useAppSelector, useTranslate } from '@/store/hooks'
 import { fetchBoardAutomations, runAutomationRule } from '@/store/slices/automationSlice'
 import {
   acceptLatestConflictCard,
+  acknowledgeConflictVersion,
   applyCardSummaryPatch,
   clearCardConflict,
   clearCardDetail,
@@ -69,6 +71,7 @@ import {
   restoreKanbanCard,
   syncKanbanCardCounters
 } from '@/store/slices/kanbanSlice'
+import { clearCardEditingPeers } from '@/store/slices/realtimeNotificationsSlice'
 import type {
   CardActionsModalMode,
   CardAddPopoverTab,
@@ -129,6 +132,15 @@ export const CardDetailModal = ({
   const automationBoardId = useAppSelector(state => state.automation.boardId)
   const automationRules = useAppSelector(state => state.automation.rules)
   const runningRuleId = useAppSelector(state => state.automation.runningRuleId)
+  const cardEditingKey = cardId ? `${boardId}:${cardId}` : ''
+  const cardEditors = useAppSelector(state =>
+    cardEditingKey ? state.realtimeNotifications.cardEditorsByCardKey[cardEditingKey] : undefined
+  )
+
+  const concurrentPeers = useMemo(
+    () => (cardEditors?.editors ?? []).filter(peer => peer.userId !== currentUserId),
+    [cardEditors, currentUserId]
+  )
 
   const isPublicReadOnly = isPublicRoute && !currentUserId
 
@@ -202,6 +214,17 @@ export const CardDetailModal = ({
       dispatch(clearCardDetail())
     }
   }, [cardId, dispatch, isPublicReadOnly, open])
+
+  useEffect(() => {
+    if (!open || !cardId || isPublicRoute || !currentUserId) {
+      return undefined
+    }
+    startCardEditing(boardId, cardId)
+    return () => {
+      stopCardEditing(boardId, cardId)
+      dispatch(clearCardEditingPeers({ boardId, cardId }))
+    }
+  }, [boardId, cardId, currentUserId, dispatch, isPublicRoute, open])
 
   useEffect(() => {
     if (activityPanelOpen && !isPublicRoute && boardId && activityItems.length === 0) {
@@ -555,7 +578,17 @@ export const CardDetailModal = ({
           label: card.isWatched ? t('card.actions.unwatch') : t('card.actions.watch'),
           icon: <FiEye aria-hidden="true" />,
           onSelect: () => {
-            void dispatch(toggleCardWatch({ cardId: card.id, isWatched: card.isWatched }))
+            void dispatch(toggleCardWatch({ cardId: card.id, isWatched: card.isWatched })).then(
+              result => {
+                if (toggleCardWatch.fulfilled.match(result)) {
+                  toast.success(
+                    result.payload.isWatched ? t('card.watch.enabled') : t('card.watch.disabled')
+                  )
+                } else {
+                  toast.error(result.payload?.message ?? t('errors.generic'))
+                }
+              }
+            )
           }
         },
         {
@@ -563,7 +596,17 @@ export const CardDetailModal = ({
           label: card.isMuted ? t('card.actions.unmute') : t('card.actions.mute'),
           icon: <FiBellOff aria-hidden="true" />,
           onSelect: () => {
-            void dispatch(toggleCardMute({ cardId: card.id, isMuted: card.isMuted }))
+            void dispatch(toggleCardMute({ cardId: card.id, isMuted: card.isMuted })).then(
+              result => {
+                if (toggleCardMute.fulfilled.match(result)) {
+                  toast.success(
+                    result.payload.isMuted ? t('card.mute.enabled') : t('card.mute.disabled')
+                  )
+                } else {
+                  toast.error(result.payload?.message ?? t('errors.generic'))
+                }
+              }
+            )
           }
         }
       )
@@ -868,6 +911,12 @@ export const CardDetailModal = ({
                             <span>{t('card.modal.watchingBadge')}</span>
                           </Badge>
                         )}
+                        {card.isMuted && (
+                          <Badge tone="warning" size="sm">
+                            <FiBellOff aria-hidden="true" />
+                            <span>{t('card.modal.mutedBadge')}</span>
+                          </Badge>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -895,6 +944,17 @@ export const CardDetailModal = ({
                   </div>
                 </header>
 
+                {concurrentPeers.length > 0 && (
+                  <div className="tk-card-peers-banner" role="status">
+                    <FiUsers aria-hidden="true" />
+                    <span>
+                      {t('realtime.cardEditingPeers', {
+                        names: concurrentPeers.map(peer => peer.fullName).join(', ')
+                      })}
+                    </span>
+                  </div>
+                )}
+
                 {conflict && (
                   <div className="tk-card-conflict-banner" role="alert">
                     <div className="tk-card-conflict-banner__text">
@@ -910,8 +970,20 @@ export const CardDetailModal = ({
                       >
                         {t('card.conflict.reloadServer')}
                       </Btn>
-                      <Btn variant="ghost" size="sm" onClick={() => dispatch(clearCardConflict())}>
-                        {t('card.conflict.keepEditing')}
+                      <Btn
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          if (conflict.latestCard) {
+                            dispatch(acknowledgeConflictVersion())
+                          } else {
+                            dispatch(clearCardConflict())
+                          }
+                        }}
+                      >
+                        {conflict.latestCard
+                          ? t('card.conflict.keepLocalChanges')
+                          : t('card.conflict.keepEditing')}
                       </Btn>
                     </div>
                   </div>

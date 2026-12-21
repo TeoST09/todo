@@ -15,6 +15,7 @@ import {
   FiLink,
   FiPower,
   FiPrinter,
+  FiRotateCcw,
   FiSettings,
   FiSliders,
   FiTag,
@@ -46,6 +47,7 @@ import {
   restoreKanbanList,
   toggleKanbanBoardMute,
   toggleKanbanBoardWatch,
+  undoKanbanActivity,
   updateKanbanBoard,
   updateKanbanLabel,
   uploadKanbanBoardBackground
@@ -63,15 +65,46 @@ import type {
   PendingDeleteTarget,
   PresetBackgroundType
 } from '@/types/kanban'
-import type { BoardSettings } from '@/types/workspace'
+import type { BoardActivityFilterState } from '@/types/realtimeAdminSettings'
+import type { BoardMemberItem, BoardSettings } from '@/types/workspace'
 import { api, extractApiError } from '@/utils/api'
 import { fallbackBackgroundCatalog, resolvePresetClassName } from '@/utils/backgrounds'
 import { labelColorOptions, resolveLabelColorClass } from '@/utils/kanbanPalette'
+
+const undoableActivityActionTypes = [
+  'card.moved',
+  'card.archived',
+  'list.archived',
+  'card.marked_done',
+  'card.marked_undone'
+]
+
+const boardActivityActionOptions = [
+  'card.created',
+  'card.moved',
+  'card.commented',
+  'card.marked_done',
+  'card.marked_undone',
+  'card.archived',
+  'card.restored',
+  'list.created',
+  'list.archived',
+  'board.updated',
+  'automation.created'
+]
+
+const defaultActivityFilters: BoardActivityFilterState = {
+  actorId: '',
+  actionType: '',
+  fromDate: '',
+  toDate: ''
+}
 
 export const BoardMenuDrawer = ({
   open,
   initialSection,
   automationPreset = null,
+  highlightedActivityId = null,
   board,
   workspace,
   workspaces,
@@ -106,6 +139,9 @@ export const BoardMenuDrawer = ({
 
   const [section, setSection] = useState<BoardMenuSection>(initialSection)
   const [activityTab, setActivityTab] = useState<BoardActivityTab>('all')
+  const [activityFilters, setActivityFilters] =
+    useState<BoardActivityFilterState>(defaultActivityFilters)
+  const [undoingActivityId, setUndoingActivityId] = useState<string | null>(null)
   const [archivedTab, setArchivedTab] = useState<BoardArchivedTab>('cards')
   const [descriptionDraft, setDescriptionDraft] = useState(board.description ?? '')
   const [labelName, setLabelName] = useState('')
@@ -129,6 +165,16 @@ export const BoardMenuDrawer = ({
     [labels]
   )
 
+  const activityActors = useMemo(() => {
+    const byId = new Map<string, BoardMemberItem>()
+    for (const member of [...members, ...admins]) {
+      if (!byId.has(member.userId)) {
+        byId.set(member.userId, member)
+      }
+    }
+    return Array.from(byId.values())
+  }, [admins, members])
+
   const handleBoardMutated = useCallback(() => {
     void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
   }, [board.id, dispatch])
@@ -150,13 +196,17 @@ export const BoardMenuDrawer = ({
     const request = dispatch(
       fetchKanbanBoardActivity({
         boardId: board.id,
-        onlyComments: activityTab === 'comments'
+        onlyComments: activityTab === 'comments',
+        actorId: activityFilters.actorId || undefined,
+        actionType: activityFilters.actionType || undefined,
+        from: activityFilters.fromDate ? `${activityFilters.fromDate}T00:00:00.000Z` : undefined,
+        to: activityFilters.toDate ? `${activityFilters.toDate}T23:59:59.999Z` : undefined
       })
     )
     return () => {
       request.abort()
     }
-  }, [activityTab, board.id, dispatch, open, section])
+  }, [activityFilters, activityTab, board.id, dispatch, open, section])
 
   useEffect(() => {
     if (!open || section !== 'archived') {
@@ -369,6 +419,38 @@ export const BoardMenuDrawer = ({
       toast.success(t('kanban.menu.activityLinkCopied'))
     } catch {
       toast.error(t('errors.generic'))
+    }
+  }
+
+  const handleUndoActivity = async (activityId: string) => {
+    setUndoingActivityId(activityId)
+    const result = await dispatch(undoKanbanActivity(activityId))
+    setUndoingActivityId(null)
+    if (undoKanbanActivity.fulfilled.match(result)) {
+      toast.success(t('kanban.undo.success'))
+      void dispatch(fetchKanbanBoard({ boardId: board.id, background: true }))
+    } else {
+      toast.error(result.payload?.message ?? t('errors.generic'))
+    }
+  }
+
+  const handleToggleWatch = async () => {
+    const result = await dispatch(toggleKanbanBoardWatch({ boardId: board.id, isWatching }))
+    if (toggleKanbanBoardWatch.fulfilled.match(result)) {
+      toast.success(
+        result.payload.isWatching ? t('kanban.watch.enabled') : t('kanban.watch.disabled')
+      )
+    } else {
+      toast.error(result.payload?.message ?? t('errors.generic'))
+    }
+  }
+
+  const handleToggleMute = async () => {
+    const result = await dispatch(toggleKanbanBoardMute({ boardId: board.id, isMuted }))
+    if (toggleKanbanBoardMute.fulfilled.match(result)) {
+      toast.success(result.payload.isMuted ? t('kanban.mute.enabled') : t('kanban.mute.disabled'))
+    } else {
+      toast.error(result.payload?.message ?? t('errors.generic'))
     }
   }
 
@@ -585,9 +667,7 @@ export const BoardMenuDrawer = ({
               <button
                 type="button"
                 className="tk-board-drawer__nav-item"
-                onClick={() =>
-                  void dispatch(toggleKanbanBoardWatch({ boardId: board.id, isWatching }))
-                }
+                onClick={() => void handleToggleWatch()}
               >
                 <span className="tk-board-drawer__nav-label">
                   <FiEye aria-hidden="true" />
@@ -603,12 +683,17 @@ export const BoardMenuDrawer = ({
               <button
                 type="button"
                 className="tk-board-drawer__nav-item"
-                onClick={() => void dispatch(toggleKanbanBoardMute({ boardId: board.id, isMuted }))}
+                onClick={() => void handleToggleMute()}
               >
                 <span className="tk-board-drawer__nav-label">
                   {isMuted ? <FiBell aria-hidden="true" /> : <FiBellOff aria-hidden="true" />}
                   <span>{isMuted ? t('kanban.menu.unmute') : t('kanban.menu.mute')}</span>
                 </span>
+                {isMuted && (
+                  <Badge tone="warning" size="sm">
+                    {t('common.yes')}
+                  </Badge>
+                )}
               </button>
 
               <button type="button" className="tk-board-drawer__nav-item" onClick={onOpenCopyModal}>
@@ -733,30 +818,134 @@ export const BoardMenuDrawer = ({
                 </button>
               </div>
 
+              <div className="tk-board-drawer__activity-filters">
+                <select
+                  className="tk-board-drawer__select"
+                  aria-label={t('activity.filter.actorAria')}
+                  value={activityFilters.actorId}
+                  onChange={event =>
+                    setActivityFilters(prev => ({ ...prev, actorId: event.target.value }))
+                  }
+                >
+                  <option value="">{t('activity.filter.allActors')}</option>
+                  {activityActors.map(member => (
+                    <option key={member.userId} value={member.userId}>
+                      {member.fullName}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="tk-board-drawer__select"
+                  aria-label={t('activity.filter.actionAria')}
+                  value={activityFilters.actionType}
+                  onChange={event =>
+                    setActivityFilters(prev => ({ ...prev, actionType: event.target.value }))
+                  }
+                >
+                  <option value="">{t('activity.filter.allActions')}</option>
+                  {boardActivityActionOptions.map(actionKey => (
+                    <option key={actionKey} value={actionKey}>
+                      {t(`activity.actionType.${actionKey}`)}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="tk-board-drawer__date-row">
+                  <input
+                    type="date"
+                    className="tk-board-drawer__input"
+                    aria-label={t('activity.filter.fromDateAria')}
+                    value={activityFilters.fromDate}
+                    onChange={event =>
+                      setActivityFilters(prev => ({ ...prev, fromDate: event.target.value }))
+                    }
+                  />
+                  <input
+                    type="date"
+                    className="tk-board-drawer__input"
+                    aria-label={t('activity.filter.toDateAria')}
+                    value={activityFilters.toDate}
+                    onChange={event =>
+                      setActivityFilters(prev => ({ ...prev, toDate: event.target.value }))
+                    }
+                  />
+                </div>
+
+                {(activityFilters.actorId ||
+                  activityFilters.actionType ||
+                  activityFilters.fromDate ||
+                  activityFilters.toDate) && (
+                  <Btn
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setActivityFilters(defaultActivityFilters)}
+                  >
+                    {t('activity.filter.clear')}
+                  </Btn>
+                )}
+              </div>
+
               {activityLoading ? (
                 <Loader label={t('common.loading')} />
               ) : activityItems.length === 0 ? (
                 <span className="tk-board-drawer__meta-text">{t('kanban.menu.activityEmpty')}</span>
               ) : (
-                activityItems.map(item => (
-                  <div key={item.id} className="tk-board-drawer__item-card">
-                    <div className="tk-board-drawer__item-row">
-                      <strong>{item.actor?.fullName ?? t('brand.name')}</strong>
-                      <button
-                        type="button"
-                        className="tk-list__icon-btn"
-                        aria-label={t('kanban.menu.activityCopyLink')}
-                        onClick={() => void handleCopyActivityLink(item.id)}
-                      >
-                        <FiLink aria-hidden="true" />
-                      </button>
+                activityItems.map(item => {
+                  const canUndoItem =
+                    canWrite &&
+                    !readOnly &&
+                    undoableActivityActionTypes.includes(item.actionType) &&
+                    !item.undoneAt
+                  const isHighlighted = item.id === highlightedActivityId
+                  return (
+                    <div
+                      key={item.id}
+                      className={[
+                        'tk-board-drawer__item-card',
+                        isHighlighted ? 'tk-board-drawer__item-card--highlighted' : ''
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    >
+                      <div className="tk-board-drawer__item-row">
+                        <strong>{item.actor?.fullName ?? t('brand.name')}</strong>
+                        <div className="tk-board-drawer__item-actions">
+                          {canUndoItem && (
+                            <Btn
+                              variant="ghost"
+                              size="sm"
+                              leftIcon={<FiRotateCcw />}
+                              loading={undoingActivityId === item.id}
+                              onClick={() => void handleUndoActivity(item.id)}
+                            >
+                              {t('kanban.undo.action')}
+                            </Btn>
+                          )}
+                          <button
+                            type="button"
+                            className="tk-list__icon-btn"
+                            aria-label={t('kanban.menu.activityCopyLink')}
+                            onClick={() => void handleCopyActivityLink(item.id)}
+                          >
+                            <FiLink aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                      <span>{item.summary}</span>
+                      <div className="tk-board-drawer__item-row">
+                        <span className="tk-board-drawer__meta-text">
+                          {new Date(item.createdAt).toLocaleString()}
+                        </span>
+                        {item.undoneAt && (
+                          <Badge tone="neutral" size="sm">
+                            {t('kanban.undo.undoneBadge')}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
-                    <span>{item.summary}</span>
-                    <span className="tk-board-drawer__meta-text">
-                      {new Date(item.createdAt).toLocaleString()}
-                    </span>
-                  </div>
-                ))
+                  )
+                })
               )}
             </div>
           )}
