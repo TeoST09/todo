@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http'
 import type { AppEnvironment } from '@/types/config'
 import type { BackgroundSeedCatalog, ChangelogSeedItem, StickerSeedItem } from '@/types/db'
 import type { PlanLimits, PlanTier } from '@/types/plan'
@@ -68,3 +69,12 @@ export interface ErrorLogEntry {
   method: string
   internalMessage: string
 }
+
+export interface InjectedHttpResponse {
+  status: number
+  bodyText: string
+}
+
+export type HttpResponseWriteFn = (...args: unknown[]) => boolean
+
+export type HttpResponseEndFn = (...args: unknown[]) => ServerResponse

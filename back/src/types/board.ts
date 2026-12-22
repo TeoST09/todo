@@ -623,3 +623,30 @@ export interface BoardTargetUserRow extends RowDataPacket {
 export interface BoardWorkspaceMemberRoleRow extends RowDataPacket {
   role: WorkspaceRole
 }
+
+export interface SampleBoardEnsureResult {
+  board: BoardDetailResponse
+  created: boolean
+}
+
+export interface SampleBoardIdRow extends RowDataPacket {
+  id: string
+}
+
+export interface SampleWorkspaceRow extends RowDataPacket {
+  id: string
+  plan_tier: PlanTier
+}
+
+export interface SampleBoardStarterList {
+  title: string
+  colorKey: ListColorKey
+  position: number
+}
+
+export interface SampleBoardStarterCard {
+  listIndex: number
+  title: string
+  description: string
+  position: number
+}

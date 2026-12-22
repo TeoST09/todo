@@ -53,6 +53,16 @@ export const isRequestCanceled = (error: unknown): boolean => {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
+export const isNetworkOfflineError = (error: unknown): boolean => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return true
+  }
+  if (axios.isAxiosError(error)) {
+    return !error.response && error.code !== 'ERR_CANCELED'
+  }
+  return false
+}
+
 export const extractApiError = (error: unknown, fallbackMessage: string): ApiErrorPayload => {
   if (axios.isAxiosError<ApiErrorEnvelope>(error)) {
     const statusCode = error.response?.status

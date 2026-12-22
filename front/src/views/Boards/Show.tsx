@@ -32,6 +32,7 @@ import {
   FiRotateCcw,
   FiRotateCw,
   FiTrello,
+  FiWifiOff,
   FiX,
   FiZap
 } from 'react-icons/fi'
@@ -101,6 +102,7 @@ import {
   setCardEditingPeers
 } from '@/store/slices/realtimeNotificationsSlice'
 import { clearBoardViewState, fetchBoardView } from '@/store/slices/viewsAndSearchSlice'
+import { setOfflineStatus } from '@/store/slices/uiSlice'
 import { fetchWorkspaces } from '@/store/slices/workspaceSlice'
 import type {
   CardAddPopoverTab,
@@ -184,7 +186,9 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const highlightedActivityId = searchParams.get('activity')
 
   const user = useAppSelector(state => state.auth.user)
+  const language = useAppSelector(state => state.ui.language)
   const reduceMotion = useAppSelector(state => state.ui.reduceMotion)
+  const isOffline = useAppSelector(state => state.ui.isOffline)
   const workspaces = useAppSelector(state => state.workspaces.workspaces)
 
   const board = useAppSelector(state => state.kanban.board)
@@ -203,6 +207,8 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const readOnly = useAppSelector(state => state.kanban.readOnly)
   const canWrite = useAppSelector(state => state.kanban.canWrite)
   const canManageBoard = useAppSelector(state => state.kanban.canManageBoard)
+  const isOfflineSnapshot = useAppSelector(state => state.kanban.isOfflineSnapshot)
+  const offlineSavedAt = useAppSelector(state => state.kanban.offlineSavedAt)
   const loading = useAppSelector(state => state.kanban.loading)
   const error = useAppSelector(state => state.kanban.error)
   const openCardId = useAppSelector(state => state.cardDetail.card?.id ?? null)
@@ -222,6 +228,17 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
 
   const effectivePublicRoute = isPublicRoute || Boolean(shareToken)
   const boardScopeId = board?.id ?? boardId ?? shareToken ?? 'public'
+  const effectiveOfflineReadOnly = isOffline || isOfflineSnapshot
+  const effectiveCanWrite = Boolean(
+    board &&
+    canWrite &&
+    !readOnly &&
+    !board.isClosed &&
+    !effectivePublicRoute &&
+    !effectiveOfflineReadOnly
+  )
+  const effectiveReadOnly = readOnly || effectiveOfflineReadOnly
+  const effectiveCanManageBoard = canManageBoard && !effectiveOfflineReadOnly
 
   const [activeView, setActiveView] = useState<BoardViewTab>('kanban')
   const [calendarDate, setCalendarDate] = useState(() => new Date())
@@ -270,6 +287,14 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   const boardRefreshTimerRef = useRef<number | null>(null)
   const backgroundBoardRequestRef = useRef<AbortableRequestHandle | null>(null)
   const backgroundCardRequestRef = useRef<AbortableRequestHandle | null>(null)
+  const isOfflineRef = useRef(isOffline)
+  isOfflineRef.current = isOffline
+  const isOfflineSnapshotRef = useRef(isOfflineSnapshot)
+  isOfflineSnapshotRef.current = isOfflineSnapshot
+  const effectivePublicRouteRef = useRef(effectivePublicRoute)
+  effectivePublicRouteRef.current = effectivePublicRoute
+  const activeBoardIdRef = useRef<string | undefined>(board?.id ?? boardId)
+  activeBoardIdRef.current = board?.id ?? boardId
 
   const triggerBackgroundBoardRefresh = useCallback(
     (targetBoardId: string) => {
@@ -293,6 +318,36 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
+
+  useEffect(() => {
+    const syncOfflineFlag = () => {
+      dispatch(setOfflineStatus(typeof navigator !== 'undefined' && navigator.onLine === false))
+    }
+
+    const handleOnline = () => {
+      dispatch(setOfflineStatus(false))
+      const targetBoardId = activeBoardIdRef.current
+      if (
+        !effectivePublicRouteRef.current &&
+        targetBoardId &&
+        (isOfflineSnapshotRef.current || isOfflineRef.current)
+      ) {
+        triggerBackgroundBoardRefresh(targetBoardId)
+      }
+    }
+
+    const handleOffline = () => {
+      dispatch(setOfflineStatus(true))
+    }
+
+    syncOfflineFlag()
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [dispatch, triggerBackgroundBoardRefresh])
 
   useEffect(() => {
     const request = dispatch(fetchKanbanBoard(effectivePublicRoute ? { shareToken } : { boardId }))
@@ -590,6 +645,9 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   }, [])
 
   const handleUndoLatest = useCallback(async () => {
+    if (effectiveOfflineReadOnly || !effectiveCanWrite) {
+      return
+    }
     const entry = undoStack[0]
     if (!entry) {
       return
@@ -624,9 +682,20 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
     }
-  }, [board?.id, dispatch, t, triggerBackgroundBoardRefresh, undoStack])
+  }, [
+    board?.id,
+    dispatch,
+    effectiveCanWrite,
+    effectiveOfflineReadOnly,
+    t,
+    triggerBackgroundBoardRefresh,
+    undoStack
+  ])
 
   const handleRedoLatest = useCallback(async () => {
+    if (effectiveOfflineReadOnly || !effectiveCanWrite) {
+      return
+    }
     const entry = redoStack[0]
     if (!entry) {
       return
@@ -687,7 +756,15 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
     }
-  }, [dispatch, findBoardCardById, lists, redoStack, t])
+  }, [
+    dispatch,
+    effectiveCanWrite,
+    effectiveOfflineReadOnly,
+    findBoardCardById,
+    lists,
+    redoStack,
+    t
+  ])
 
   const handleToggleCardDoneFront = useCallback(
     (card: BoardFullCardItem) => {
@@ -723,7 +800,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   )
 
   const handleRepeatLastAction = useCallback(async () => {
-    if (!lastRepeatableAction) {
+    if (effectiveOfflineReadOnly || !effectiveCanWrite || !lastRepeatableAction) {
       return
     }
     const targetCardId = cardId ?? focusedCardIdRef.current
@@ -838,7 +915,17 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         toast.error(result.payload?.message ?? t('errors.generic'))
       }
     }
-  }, [cardId, dispatch, handleRecordUndo, labels, lastRepeatableAction, lists, t])
+  }, [
+    cardId,
+    dispatch,
+    effectiveCanWrite,
+    effectiveOfflineReadOnly,
+    handleRecordUndo,
+    labels,
+    lastRepeatableAction,
+    lists,
+    t
+  ])
 
   const handleOpenQuickEdit = useCallback(
     (card: BoardFullCardItem, focus: QuickEditFocusTarget = 'root') => {
@@ -870,9 +957,9 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
       const key = event.key.toLowerCase()
       const activeTargetId = cardId ?? focusedCardIdRef.current
       const activeCard = findBoardCardByIdRef.current(activeTargetId)
-      const boardWritable = canWrite && !readOnly && !board?.isClosed
+      const boardWritable = canWrite && !readOnly && !board?.isClosed && !effectiveOfflineReadOnly
 
-      if (key === 'z') {
+      if (key === 'z' && !effectiveOfflineReadOnly && boardWritable) {
         event.preventDefault()
         if (event.shiftKey) {
           void handleRedoLatest()
@@ -882,7 +969,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         return
       }
 
-      if (key === 'r' && lastRepeatableAction) {
+      if (key === 'r' && lastRepeatableAction && !effectiveOfflineReadOnly && boardWritable) {
         event.preventDefault()
         void handleRepeatLastAction()
         return
@@ -947,7 +1034,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         return
       }
 
-      if (key === 'v' && activeCard) {
+      if (key === 'v' && activeCard && !effectiveOfflineReadOnly) {
         event.preventDefault()
         if (cardId && boardWritable) {
           setModalInitialAddTab('attachments')
@@ -978,7 +1065,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         return
       }
 
-      if (key === 's' && activeCard) {
+      if (key === 's' && activeCard && !effectiveOfflineReadOnly) {
         event.preventDefault()
         const currentlyWatched = openCardId === activeCard.id ? openCardIsWatched : false
         void dispatch(toggleCardWatch({ cardId: activeCard.id, isWatched: currentlyWatched })).then(
@@ -1018,6 +1105,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     handleRepeatLastAction,
     handleSelectCard,
     handleUndoLatest,
+    effectiveOfflineReadOnly,
     lastRepeatableAction,
     openCardHasVoted,
     openCardId,
@@ -1044,14 +1132,14 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
   )
 
   const handleToggleStar = useCallback(async () => {
-    if (!board) {
+    if (!board || effectiveOfflineReadOnly) {
       return
     }
     const result = await dispatch(toggleKanbanBoardStar({ boardId: board.id, isStarred }))
     if (toggleKanbanBoardStar.rejected.match(result)) {
       toast.error(result.payload?.message ?? t('errors.generic'))
     }
-  }, [board, dispatch, isStarred, t])
+  }, [board, dispatch, effectiveOfflineReadOnly, isStarred, t])
 
   const handleChangeVisibility = useCallback(
     async (visibility: BoardVisibility) => {
@@ -1254,7 +1342,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
 
   const handleDragEnd = async (event: DragEndEvent) => {
     setActiveDrag(null)
-    if (!board || !canWrite || readOnly || !event.over) {
+    if (!board || !canWrite || readOnly || isOffline || isOfflineSnapshot || !event.over) {
       return
     }
 
@@ -1523,10 +1611,6 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
     return null
   }, [activeDrag, lists])
 
-  const effectiveCanWrite = Boolean(
-    board && canWrite && !readOnly && !board.isClosed && !effectivePublicRoute
-  )
-
   const handleSelectView = useCallback(
     (nextView: BoardViewTab) => {
       setActiveView(nextView)
@@ -1719,9 +1803,10 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           workspace={workspace}
           isStarred={isStarred}
           canWrite={effectiveCanWrite}
-          canManageBoard={canManageBoard}
-          readOnly={readOnly}
+          canManageBoard={effectiveCanManageBoard}
+          readOnly={effectiveReadOnly}
           isPublicRoute={effectivePublicRoute}
+          offlineReadOnly={effectiveOfflineReadOnly}
           activeView={activeView}
           filterOpen={filterOpen}
           activeFiltersCount={activeFiltersCount}
@@ -1736,6 +1821,19 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
           onToggleMenu={handleToggleMenu}
           onRequestUpgrade={handleRequestUpgrade}
         />
+
+        {effectiveOfflineReadOnly && (
+          <div className="tk-offline-board-banner" role="status" aria-live="polite">
+            <FiWifiOff aria-hidden="true" />
+            <span>
+              {offlineSavedAt
+                ? t('offline.boardBannerWithDate', {
+                    date: new Date(offlineSavedAt).toLocaleString(language)
+                  })
+                : t('offline.boardBanner')}
+            </span>
+          </div>
+        )}
 
         {!effectivePublicRoute && effectiveCanWrite && boardButtonRules.length > 0 && (
           <div
@@ -1779,6 +1877,8 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         )}
 
         {!effectivePublicRoute &&
+          !effectiveOfflineReadOnly &&
+          effectiveCanWrite &&
           (undoStack.length > 0 || redoStack.length > 0 || lastRepeatableAction) && (
             <div
               className="tk-board-shortcuts-bar"
@@ -2023,6 +2123,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
                             isCollapsed={collapsedListIds.includes(list.id)}
                             isPinned={pinnedListIds.includes(list.id)}
                             canWrite={effectiveCanWrite}
+                            hasActiveFilter={activeFiltersCount > 0}
                             focusedCardId={list.id === focusedListId ? focusedCardId : null}
                             reduceMotion={reduceMotion}
                             openAddCardSignal={listIndex === firstActiveIndex ? addCardSignal : 0}
@@ -2147,8 +2248,9 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
                 isWatching={isWatching}
                 isMuted={isMuted}
                 canWrite={effectiveCanWrite}
-                canManageBoard={canManageBoard}
-                readOnly={readOnly}
+                canManageBoard={effectiveCanManageBoard}
+                readOnly={effectiveReadOnly}
+                offlineReadOnly={effectiveOfflineReadOnly}
                 onClose={() => setMenuOpen(false)}
                 onOpenCopyModal={() => setCopyOpen(true)}
                 onOpenTemplateModal={() => setTemplateOpen(true)}
@@ -2180,7 +2282,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
             board={board}
             members={members}
             workspaceMembers={workspaces.find(ws => ws.id === board.workspaceId) ?? null}
-            canManageBoard={canManageBoard}
+            canManageBoard={effectiveCanManageBoard}
             onClose={() => setShareOpen(false)}
           />
 
@@ -2264,6 +2366,7 @@ export const BoardsShow = ({ isPublicRoute = false }: BoardsShowProps) => {
         cardId={cardId ?? null}
         boardId={board.id}
         isPublicRoute={effectivePublicRoute}
+        offlineReadOnly={effectiveOfflineReadOnly}
         lists={lists}
         boardLabels={labels}
         boardMembers={members}

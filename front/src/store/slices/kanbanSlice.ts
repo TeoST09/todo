@@ -92,7 +92,8 @@ import type {
   ToggleBoardStarInput,
   ToggleBoardStarResult
 } from '@/types/workspace'
-import { api, extractApiError, isRequestCanceled } from '@/utils/api'
+import { api, extractApiError, isNetworkOfflineError, isRequestCanceled } from '@/utils/api'
+import { readOfflineBoardSnapshot, saveOfflineBoardSnapshot } from '@/utils/offlineBoardCache'
 
 const defaultErrorMessage =
   'No pudimos completar la solicitud. Intenta nuevamente en unos momentos.'
@@ -127,6 +128,8 @@ const initialState: KanbanSliceState = {
   loading: false,
   error: null,
   submitting: false,
+  isOfflineSnapshot: false,
+  offlineSavedAt: null,
   lastUndo: null,
   pendingCardMoveRollbacks: {},
   pendingListReorderRollbacks: {}
@@ -156,7 +159,39 @@ export const fetchKanbanBoard = createAsyncThunk<
   FetchKanbanBoardResult,
   FetchKanbanBoardInput,
   KanbanThunkConfig
->('kanban/fetchBoard', async (input, { rejectWithValue, signal }) => {
+>('kanban/fetchBoard', async (input, { getState, rejectWithValue, signal }) => {
+  const currentUserId = getState().auth.user?.id ?? null
+
+  const resolveOfflineSnapshot = (): FetchKanbanBoardResult | null => {
+    if (!currentUserId || !input.boardId) {
+      return null
+    }
+    const cached = readOfflineBoardSnapshot(currentUserId, input.boardId)
+    if (!cached) {
+      return null
+    }
+    return {
+      full: {
+        ...cached.full,
+        readOnly: true,
+        canWrite: false,
+        canManageBoard: false,
+        customFieldsReadOnly: true
+      },
+      detail: cached.detail
+        ? {
+            ...cached.detail,
+            readOnly: true,
+            canWrite: false,
+            canManageBoard: false
+          }
+        : null,
+      isPublicRoute: false,
+      isOfflineSnapshot: true,
+      offlineSavedAt: cached.savedAt
+    }
+  }
+
   try {
     if (input.shareToken) {
       const fullRes = await api.get<ApiSuccessEnvelope<BoardFullResponse>>(
@@ -166,7 +201,9 @@ export const fetchKanbanBoard = createAsyncThunk<
       return {
         full: fullRes.data.data,
         detail: null,
-        isPublicRoute: true
+        isPublicRoute: true,
+        isOfflineSnapshot: false,
+        offlineSavedAt: null
       }
     }
 
@@ -174,6 +211,17 @@ export const fetchKanbanBoard = createAsyncThunk<
       return rejectWithValue({
         code: 'INVALID_BOARD_ID',
         message: 'No encontramos el identificador del tablero.'
+      })
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offlineResult = resolveOfflineSnapshot()
+      if (offlineResult) {
+        return offlineResult
+      }
+      return rejectWithValue({
+        code: 'OFFLINE_NO_CACHE',
+        message: 'No hay conexión a internet ni copia local guardada para este tablero.'
       })
     }
 
@@ -195,14 +243,26 @@ export const fetchKanbanBoard = createAsyncThunk<
       }
     }
 
+    if (currentUserId) {
+      saveOfflineBoardSnapshot(currentUserId, fullRes.data.data, detail)
+    }
+
     return {
       full: fullRes.data.data,
       detail,
-      isPublicRoute: false
+      isPublicRoute: false,
+      isOfflineSnapshot: false,
+      offlineSavedAt: null
     }
   } catch (error) {
     if (isRequestCanceled(error)) {
       throw error
+    }
+    if (!input.shareToken && isNetworkOfflineError(error)) {
+      const offlineResult = resolveOfflineSnapshot()
+      if (offlineResult) {
+        return offlineResult
+      }
     }
     return rejectWithValue(extractApiError(error, defaultErrorMessage))
   }
@@ -927,17 +987,19 @@ const kanbanSlice = createSlice({
           return
         }
         state.activeBoardRequestId = null
-        const { full, detail, isPublicRoute } = action.payload
+        const { full, detail, isPublicRoute, isOfflineSnapshot, offlineSavedAt } = action.payload
         state.loading = false
         state.error = null
         state.board = full.board
         state.workspace = full.workspace
         state.effectiveRole = full.effectiveRole
-        state.readOnly = full.readOnly
-        state.canWrite = full.canWrite
-        state.canManageBoard = full.canManageBoard
-        state.customFieldsReadOnly = full.customFieldsReadOnly
+        state.readOnly = isOfflineSnapshot ? true : full.readOnly
+        state.canWrite = isOfflineSnapshot ? false : full.canWrite
+        state.canManageBoard = isOfflineSnapshot ? false : full.canManageBoard
+        state.customFieldsReadOnly = isOfflineSnapshot ? true : full.customFieldsReadOnly
         state.isPublicRoute = isPublicRoute
+        state.isOfflineSnapshot = isOfflineSnapshot
+        state.offlineSavedAt = offlineSavedAt
         state.lists = full.lists
         state.labels = full.labels
         state.customFields = full.customFields

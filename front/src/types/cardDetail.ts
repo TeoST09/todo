@@ -672,6 +672,7 @@ export interface CardDetailModalProps {
   cardId: string | null
   boardId: string
   isPublicRoute: boolean
+  offlineReadOnly?: boolean
   lists: BoardFullListItem[]
   boardLabels: BoardLabelItem[]
   boardMembers: BoardMemberItem[]

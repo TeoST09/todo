@@ -502,6 +502,8 @@ export interface FetchKanbanBoardResult {
   full: BoardFullResponse
   detail: BoardDetailResponse | null
   isPublicRoute: boolean
+  isOfflineSnapshot: boolean
+  offlineSavedAt: string | null
 }
 
 export interface CreateListPayload {
@@ -767,6 +769,8 @@ export interface KanbanSliceState {
   loading: boolean
   error: string | null
   submitting: boolean
+  isOfflineSnapshot: boolean
+  offlineSavedAt: string | null
   lastUndo: PendingUndoAction | null
   pendingCardMoveRollbacks: Record<string, PendingCardMoveRollback>
   pendingListReorderRollbacks: Record<string, PendingListReorderRollback>
@@ -830,6 +834,7 @@ export interface BoardHeaderProps {
   canManageBoard: boolean
   readOnly: boolean
   isPublicRoute: boolean
+  offlineReadOnly?: boolean
   activeView: BoardViewTab
   filterOpen: boolean
   activeFiltersCount: number
@@ -864,6 +869,7 @@ export interface BoardMenuDrawerProps {
   canWrite: boolean
   canManageBoard: boolean
   readOnly: boolean
+  offlineReadOnly?: boolean
   onClose: () => void
   onOpenCopyModal: () => void
   onOpenTemplateModal: () => void
@@ -959,6 +965,7 @@ export interface KanbanListColumnProps {
   isCollapsed: boolean
   isPinned: boolean
   canWrite: boolean
+  hasActiveFilter?: boolean
   isOverlay?: boolean
   onToggleCollapse: (listId: string) => void
   onTogglePin: (listId: string) => void

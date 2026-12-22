@@ -23,6 +23,8 @@ export type LocalStorageUiKey =
   | 'boardPanels'
   | 'recentBoards'
   | 'drafts'
+  | 'offlineBoards'
+  | 'onboardingDismissed'
 
 export interface UiPreferences {
   theme: ThemeMode
@@ -31,6 +33,7 @@ export interface UiPreferences {
   textSize: TextSize
   reduceMotion: boolean
   language: LanguageCode
+  isOffline: boolean
 }
 
 export type TranslationParams = Record<string, string | number>

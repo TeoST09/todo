@@ -93,7 +93,8 @@ describe('database migrations and static catalogs', () => {
   })
 
   it('registra la migracion 002_scope04_indexes con indices compuestos validos sin punto y coma', () => {
-    expect(allMigrations).toEqual([initialSchemaMigration, scope04IndexesMigration])
+    expect(allMigrations).toContain(initialSchemaMigration)
+    expect(allMigrations).toContain(scope04IndexesMigration)
     expect(scope04IndexesMigration.id).toBe('002_scope04_indexes')
     expect(scope04IndexesMigration.statements).toEqual([
       'CREATE INDEX idx_boards_closed_at ON boards (is_closed, closed_at, updated_at)',

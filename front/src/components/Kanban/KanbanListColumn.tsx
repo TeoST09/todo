@@ -33,6 +33,8 @@ import {
 import type { DragItemData, KanbanListColumnProps, ListTemplatePickerProps } from '@/types/kanban'
 import { extractHttpUrlFromText, resolveListColorClass } from '@/utils/kanbanPalette'
 
+const initialVisibleCardsLimit = 50
+
 const ListTemplatePicker = ({ disabled, onSelectTemplate }: ListTemplatePickerProps) => {
   const { t } = useTranslate()
   const boardLists = useAppSelector(state => state.kanban.lists)
@@ -74,6 +76,7 @@ const KanbanListColumnInner = ({
   isCollapsed,
   isPinned,
   canWrite,
+  hasActiveFilter = false,
   isOverlay = false,
   onToggleCollapse,
   onTogglePin,
@@ -97,6 +100,7 @@ const KanbanListColumnInner = ({
   const [cardTitle, setCardTitle] = useState('')
   const [creatingCard, setCreatingCard] = useState(false)
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
+  const [showAllCards, setShowAllCards] = useState(false)
 
   const titleInputRef = useRef<HTMLInputElement | null>(null)
   const cardInputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -120,6 +124,10 @@ const KanbanListColumnInner = ({
   }, [list.title])
 
   useEffect(() => {
+    setShowAllCards(false)
+  }, [list.id])
+
+  useEffect(() => {
     if (editingTitle) {
       titleInputRef.current?.focus()
       titleInputRef.current?.select()
@@ -138,7 +146,17 @@ const KanbanListColumnInner = ({
     }
   }, [canWrite, isCollapsed, isOverlay, openAddCardSignal])
 
-  const cardIds = useMemo(() => visibleCards.map(card => card.id), [visibleCards])
+  const shouldWindowCards =
+    !hasActiveFilter &&
+    !showAllCards &&
+    !isOverlay &&
+    visibleCards.length > initialVisibleCardsLimit
+  const renderedCards = useMemo(
+    () => (shouldWindowCards ? visibleCards.slice(0, initialVisibleCardsLimit) : visibleCards),
+    [shouldWindowCards, visibleCards]
+  )
+  const hiddenCardsCount = shouldWindowCards ? visibleCards.length - renderedCards.length : 0
+  const cardIds = useMemo(() => renderedCards.map(card => card.id), [renderedCards])
   const colorClass = resolveListColorClass(list.colorKey)
   const totalActiveCards = list.cards.length
   const wipExceeded = list.wipLimit !== null && totalActiveCards > list.wipLimit
@@ -379,7 +397,7 @@ const KanbanListColumnInner = ({
 
       <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
         <div className="tk-list__cards">
-          {visibleCards.map(card => (
+          {renderedCards.map(card => (
             <KanbanCardPreview
               key={card.id}
               card={card}
@@ -395,6 +413,15 @@ const KanbanListColumnInner = ({
               onToggleCardDone={onToggleCardDone}
             />
           ))}
+          {hiddenCardsCount > 0 && (
+            <button
+              type="button"
+              className="tk-list__show-more-btn"
+              onClick={() => setShowAllCards(true)}
+            >
+              {t('kanban.list.showAllCards', { count: hiddenCardsCount })}
+            </button>
+          )}
         </div>
       </SortableContext>
 

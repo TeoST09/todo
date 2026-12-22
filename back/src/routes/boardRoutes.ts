@@ -9,6 +9,7 @@ import {
   closeBoard,
   copyBoard,
   createBoard,
+  ensureSampleBoardForUser,
   getBoardActivity,
   getBoardArchivedItems,
   getBoardDetail,
@@ -42,6 +43,7 @@ import type {
   CopyBoardResult,
   PublicBoardResponse,
   RevokeShareLinkResult,
+  SampleBoardEnsureResult,
   TemplateSummaryItem
 } from '@/types/board'
 import { requireAuthenticatedUser } from '@/utils/accessControl'
@@ -274,6 +276,20 @@ export const createBoardRouter = (options?: BoardRouterOptions): Router => {
         data: { board }
       }
       res.status(201).json(payload)
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  router.post('/sample-board', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const authUser = requireAuthenticatedUser(req)
+      const result = await ensureSampleBoardForUser(authUser, deps)
+      const payload: ApiSuccessResponse<SampleBoardEnsureResult> = {
+        ok: true,
+        data: result
+      }
+      res.status(result.created ? 201 : 200).json(payload)
     } catch (err) {
       next(err)
     }

@@ -85,6 +85,7 @@ export const BoardHeader = memo(
     canManageBoard,
     readOnly,
     isPublicRoute,
+    offlineReadOnly = false,
     activeView,
     filterOpen,
     activeFiltersCount,
@@ -101,6 +102,11 @@ export const BoardHeader = memo(
     onRequestUpgrade
   }: BoardHeaderProps) => {
     const { t } = useTranslate()
+    const storeOffline = useAppSelector(state => state.ui.isOffline)
+    const storeOfflineSnapshot = useAppSelector(state => state.kanban.isOfflineSnapshot)
+    const effectiveOfflineReadOnly = Boolean(
+      offlineReadOnly || storeOffline || storeOfflineSnapshot
+    )
     const [editingTitle, setEditingTitle] = useState(false)
     const [draftTitle, setDraftTitle] = useState(board.title)
     const titleInputRef = useRef<HTMLInputElement | null>(null)
@@ -206,9 +212,14 @@ export const BoardHeader = memo(
                 ]
                   .filter(Boolean)
                   .join(' ')}
+                disabled={effectiveOfflineReadOnly}
                 aria-pressed={isStarred}
                 aria-label={isStarred ? t('sidebar.unstarBoard') : t('sidebar.starBoard')}
-                onClick={() => void onToggleStar()}
+                onClick={() => {
+                  if (!effectiveOfflineReadOnly) {
+                    void onToggleStar()
+                  }
+                }}
               >
                 <FiStar aria-hidden="true" />
               </button>

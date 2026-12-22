@@ -445,6 +445,7 @@ export interface TopBarProps {
   onOpenQuickSwitcher: () => void
   onOpenShortcuts: () => void
   onOpenHelpCenter: (initialTab?: HelpCenterTab) => void
+  onOpenOnboardingTour?: () => void
   onOpenChangelog: () => void
   onRequestLogout: () => void
   unreadNotificationsCount?: number
@@ -478,6 +479,7 @@ export interface HelpCenterModalProps {
   open: boolean
   initialTab: HelpCenterTab
   onClose: () => void
+  onStartOnboardingTour?: () => void
 }
 
 export interface ChangelogModalProps {

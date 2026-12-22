@@ -98,6 +98,7 @@ export const CardDetailModal = ({
   cardId,
   boardId,
   isPublicRoute,
+  offlineReadOnly = false,
   lists,
   boardLabels,
   boardMembers,
@@ -124,6 +125,8 @@ export const CardDetailModal = ({
 
   const currentUserId = useAppSelector(state => state.auth.user?.id ?? null)
   const reduceMotion = useAppSelector(state => state.ui.reduceMotion)
+  const isOffline = useAppSelector(state => state.ui.isOffline)
+  const isOfflineSnapshot = useAppSelector(state => state.kanban.isOfflineSnapshot)
   const card = useAppSelector(state => state.cardDetail.card)
   const loading = useAppSelector(state => state.cardDetail.loading)
   const error = useAppSelector(state => state.cardDetail.error)
@@ -190,10 +193,16 @@ export const CardDetailModal = ({
   }, [addTabSignal, initialAddTab])
 
   useEffect(() => {
-    if (focusTitleSignal > 0 && card && card.permissions.canWrite) {
+    if (
+      focusTitleSignal > 0 &&
+      card &&
+      card.permissions.canWrite &&
+      !isOffline &&
+      !isOfflineSnapshot
+    ) {
       setEditingTitle(true)
     }
-  }, [card, focusTitleSignal])
+  }, [card, focusTitleSignal, isOffline, isOfflineSnapshot])
 
   useEffect(() => {
     if (!open || !cardId) {
@@ -350,9 +359,16 @@ export const CardDetailModal = ({
     [card, lists]
   )
 
-  const canWrite = Boolean(card?.permissions.canWrite && !isPublicRoute)
-  const canComment = Boolean(card?.permissions.canComment && !isPublicRoute)
-  const canManageBoard = Boolean(card?.permissions.canManageBoard && !isPublicRoute)
+  const effectiveOfflineReadOnly = Boolean(offlineReadOnly || isOffline || isOfflineSnapshot)
+  const canWrite = Boolean(
+    card?.permissions.canWrite && !isPublicRoute && !effectiveOfflineReadOnly
+  )
+  const canComment = Boolean(
+    card?.permissions.canComment && !isPublicRoute && !effectiveOfflineReadOnly
+  )
+  const canManageBoard = Boolean(
+    card?.permissions.canManageBoard && !isPublicRoute && !effectiveOfflineReadOnly
+  )
 
   const handleSaveTitle = async () => {
     if (!card) {
@@ -569,7 +585,11 @@ export const CardDetailModal = ({
           id: 'vote',
           label: card.hasVoted ? t('card.actions.unvote') : t('card.actions.vote'),
           icon: <FiThumbsUp aria-hidden="true" />,
+          disabled: effectiveOfflineReadOnly,
           onSelect: () => {
+            if (effectiveOfflineReadOnly) {
+              return
+            }
             void dispatch(toggleCardVote({ cardId: card.id, hasVoted: card.hasVoted }))
           }
         },
@@ -577,7 +597,11 @@ export const CardDetailModal = ({
           id: 'watch',
           label: card.isWatched ? t('card.actions.unwatch') : t('card.actions.watch'),
           icon: <FiEye aria-hidden="true" />,
+          disabled: effectiveOfflineReadOnly,
           onSelect: () => {
+            if (effectiveOfflineReadOnly) {
+              return
+            }
             void dispatch(toggleCardWatch({ cardId: card.id, isWatched: card.isWatched })).then(
               result => {
                 if (toggleCardWatch.fulfilled.match(result)) {
@@ -595,7 +619,11 @@ export const CardDetailModal = ({
           id: 'mute',
           label: card.isMuted ? t('card.actions.unmute') : t('card.actions.mute'),
           icon: <FiBellOff aria-hidden="true" />,
+          disabled: effectiveOfflineReadOnly,
           onSelect: () => {
+            if (effectiveOfflineReadOnly) {
+              return
+            }
             void dispatch(toggleCardMute({ cardId: card.id, isMuted: card.isMuted })).then(
               result => {
                 if (toggleCardMute.fulfilled.match(result)) {
@@ -698,6 +726,7 @@ export const CardDetailModal = ({
     canWrite,
     card,
     dispatch,
+    effectiveOfflineReadOnly,
     handleArchiveToggle,
     handleShareLink,
     isPublicRoute,

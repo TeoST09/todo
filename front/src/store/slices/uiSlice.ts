@@ -34,6 +34,10 @@ const detectSystemReduceMotion = (): boolean => {
   return false
 }
 
+const detectOfflineStatus = (): boolean => {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+}
+
 export const applyUiPreferencesToDocument = (preferences: UiPreferences): void => {
   if (typeof document === 'undefined') {
     return
@@ -76,7 +80,8 @@ const buildInitialUiState = (): UiPreferences => {
     cardDensity,
     textSize,
     reduceMotion,
-    language
+    language,
+    isOffline: detectOfflineStatus()
   }
 }
 
@@ -118,6 +123,9 @@ const uiSlice = createSlice({
       writeUiStorage('language', state.language)
       applyUiPreferencesToDocument(state)
     },
+    setOfflineStatus: (state, action: PayloadAction<boolean>) => {
+      state.isOffline = action.payload
+    },
     hydrateUiFromProfile: (state, action: PayloadAction<UserProfile>) => {
       const profile = action.payload
       state.theme = validThemes.includes(profile.theme) ? profile.theme : 'system'
@@ -155,6 +163,7 @@ export const {
   setTextSize,
   setReduceMotion,
   setLanguage,
+  setOfflineStatus,
   hydrateUiFromProfile,
   resetUiPreferences
 } = uiSlice.actions

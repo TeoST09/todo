@@ -70,6 +70,7 @@ export const TopBar = ({
   onOpenQuickSwitcher,
   onOpenShortcuts,
   onOpenHelpCenter,
+  onOpenOnboardingTour,
   onOpenChangelog,
   onRequestLogout,
   unreadNotificationsCount
@@ -248,7 +249,13 @@ export const TopBar = ({
       id: 'help-onboarding',
       label: t('topbar.helpOnboarding'),
       icon: <FiCompass />,
-      onSelect: () => onOpenHelpCenter('onboarding')
+      onSelect: () => {
+        if (onOpenOnboardingTour) {
+          onOpenOnboardingTour()
+        } else {
+          onOpenHelpCenter('onboarding')
+        }
+      }
     },
     {
       id: 'help-shortcuts',

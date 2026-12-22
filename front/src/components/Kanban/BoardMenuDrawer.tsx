@@ -118,6 +118,7 @@ export const BoardMenuDrawer = ({
   canWrite,
   canManageBoard,
   readOnly,
+  offlineReadOnly = false,
   onClose,
   onOpenCopyModal,
   onOpenTemplateModal,
@@ -136,6 +137,9 @@ export const BoardMenuDrawer = ({
   const lists = useAppSelector(state => state.kanban.lists)
   const members = useAppSelector(state => state.kanban.members)
   const catalogMeta = useAppSelector(state => state.workspaces.catalogMeta)
+  const storeOffline = useAppSelector(state => state.ui.isOffline)
+  const storeOfflineSnapshot = useAppSelector(state => state.kanban.isOfflineSnapshot)
+  const effectiveOfflineReadOnly = Boolean(offlineReadOnly || storeOffline || storeOfflineSnapshot)
 
   const [section, setSection] = useState<BoardMenuSection>(initialSection)
   const [activityTab, setActivityTab] = useState<BoardActivityTab>('all')
@@ -435,6 +439,9 @@ export const BoardMenuDrawer = ({
   }
 
   const handleToggleWatch = async () => {
+    if (effectiveOfflineReadOnly) {
+      return
+    }
     const result = await dispatch(toggleKanbanBoardWatch({ boardId: board.id, isWatching }))
     if (toggleKanbanBoardWatch.fulfilled.match(result)) {
       toast.success(
@@ -446,6 +453,9 @@ export const BoardMenuDrawer = ({
   }
 
   const handleToggleMute = async () => {
+    if (effectiveOfflineReadOnly) {
+      return
+    }
     const result = await dispatch(toggleKanbanBoardMute({ boardId: board.id, isMuted }))
     if (toggleKanbanBoardMute.fulfilled.match(result)) {
       toast.success(result.payload.isMuted ? t('kanban.mute.enabled') : t('kanban.mute.disabled'))
@@ -667,6 +677,7 @@ export const BoardMenuDrawer = ({
               <button
                 type="button"
                 className="tk-board-drawer__nav-item"
+                disabled={effectiveOfflineReadOnly}
                 onClick={() => void handleToggleWatch()}
               >
                 <span className="tk-board-drawer__nav-label">
@@ -683,6 +694,7 @@ export const BoardMenuDrawer = ({
               <button
                 type="button"
                 className="tk-board-drawer__nav-item"
+                disabled={effectiveOfflineReadOnly}
                 onClick={() => void handleToggleMute()}
               >
                 <span className="tk-board-drawer__nav-label">
@@ -696,7 +708,16 @@ export const BoardMenuDrawer = ({
                 )}
               </button>
 
-              <button type="button" className="tk-board-drawer__nav-item" onClick={onOpenCopyModal}>
+              <button
+                type="button"
+                className="tk-board-drawer__nav-item"
+                disabled={effectiveOfflineReadOnly}
+                onClick={() => {
+                  if (!effectiveOfflineReadOnly) {
+                    onOpenCopyModal()
+                  }
+                }}
+              >
                 <span className="tk-board-drawer__nav-label">
                   <FiCopy aria-hidden="true" />
                   <span>{t('kanban.menu.copyBoard')}</span>

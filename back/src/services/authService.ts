@@ -25,8 +25,8 @@ import type {
 import type { AppConfig } from '@/types/config'
 import { AppError } from '@/utils/appError'
 import { verifyGoogleIdToken } from '@/utils/googleAuth'
+import { createPersonalWorkspaceRecord, createSampleBoardRecords } from '@/utils/sampleBoardSeed'
 import {
-  buildSlugBase,
   generateOpaqueToken,
   hashPassword,
   hashTokenSha256,
@@ -41,7 +41,6 @@ import {
 
 const sessionDurationDays = 30
 const passwordResetDurationMinutes = 30
-const defaultOnboardingGradient = 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0284c7 100%)'
 
 export const defaultNotificationEventTypes: string[] = [
   'card_assigned',
@@ -165,88 +164,8 @@ const createOnboardingWorkspaceAndBoard = async (
   userId: string,
   fullName: string
 ): Promise<void> => {
-  const workspaceId = crypto.randomUUID()
-  const shortSuffix = crypto.randomBytes(3).toString('hex')
-  const workspaceSlug = `${buildSlugBase(fullName)}-${shortSuffix}`
-
-  await conn.execute(
-    `INSERT INTO workspaces (
-       id, name, slug, description, visibility, who_can_create_boards, plan_tier, owner_id
-     ) VALUES (?, ?, ?, ?, 'private', 'any_member', 'free', ?)`,
-    [
-      workspaceId,
-      'Espacio personal',
-      workspaceSlug,
-      'Tu espacio de trabajo personal para organizar tableros, tareas y metas.',
-      userId
-    ]
-  )
-
-  await conn.execute(
-    `INSERT INTO workspace_members (workspace_id, user_id, role)
-     VALUES (?, ?, 'owner')`,
-    [workspaceId, userId]
-  )
-
-  const boardId = crypto.randomUUID()
-  await conn.execute(
-    `INSERT INTO boards (
-       id, workspace_id, title, description, visibility, background_type, background_value, created_by
-     ) VALUES (?, ?, ?, ?, 'workspace', 'gradient', ?, ?)`,
-    [
-      boardId,
-      workspaceId,
-      'Primeros pasos',
-      'Tablero de ejemplo para explorar listas, tarjetas y flujos de trabajo.',
-      defaultOnboardingGradient,
-      userId
-    ]
-  )
-
-  await conn.execute(
-    `INSERT INTO board_members (board_id, user_id, role)
-     VALUES (?, ?, 'admin')`,
-    [boardId, userId]
-  )
-
-  const todoListId = crypto.randomUUID()
-  const doingListId = crypto.randomUUID()
-  const doneListId = crypto.randomUUID()
-
-  await conn.execute(
-    `INSERT INTO lists (id, board_id, title, position, color_key)
-     VALUES (?, ?, 'Por hacer', 1000, 'blue'),
-            (?, ?, 'En progreso', 2000, 'amber'),
-            (?, ?, 'Completado', 3000, 'emerald')`,
-    [todoListId, boardId, doingListId, boardId, doneListId, boardId]
-  )
-
-  await conn.execute(
-    `INSERT INTO cards (id, board_id, list_id, title, description, position, created_by)
-     VALUES (?, ?, ?, ?, ?, 1000, ?),
-            (?, ?, ?, ?, ?, 2000, ?),
-            (?, ?, ?, ?, ?, 1000, ?)`,
-    [
-      crypto.randomUUID(),
-      boardId,
-      todoListId,
-      'Organiza tus primeras tareas',
-      'Crea tarjetas nuevas, agrega fechas de vencimiento y divide objetivos grandes en checklists.',
-      userId,
-      crypto.randomUUID(),
-      boardId,
-      todoListId,
-      'Personaliza tu perfil y tema',
-      'Desde la configuración de tu cuenta puedes ajustar idioma, tema claro u oscuro y notificaciones.',
-      userId,
-      crypto.randomUUID(),
-      boardId,
-      doingListId,
-      'Arrastra esta tarjeta al completar',
-      'Mueve tarjetas entre listas para visualizar el avance de tu trabajo en tiempo real.',
-      userId
-    ]
-  )
+  const workspaceId = await createPersonalWorkspaceRecord(conn, userId, fullName)
+  await createSampleBoardRecords(conn, workspaceId, userId)
 
   if (defaultNotificationEventTypes.length > 0) {
     const preferencePlaceholders = defaultNotificationEventTypes

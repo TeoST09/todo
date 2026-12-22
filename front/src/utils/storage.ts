@@ -10,6 +10,7 @@ import type {
   StoredBoardPanelsMap,
   StoredUserBoardIdMap
 } from '@/types/kanban'
+import type { StoredOnboardingDismissed } from '@/types/offlineAndOnboarding'
 import type { LocalStorageUiKey } from '@/types/ui'
 import type { StoredActiveViewsMap, StoredBoardFiltersMap } from '@/types/viewsAndSearch'
 
@@ -27,7 +28,9 @@ const allowedUiKeys: LocalStorageUiKey[] = [
   'boardFilters',
   'boardPanels',
   'recentBoards',
-  'drafts'
+  'drafts',
+  'offlineBoards',
+  'onboardingDismissed'
 ]
 
 const defaultBoardPanelPreferences: BoardPanelPreferences = {
@@ -406,4 +409,26 @@ export const writeBoardActiveViewPref = (
   }
   writeUiStorage('activeView', nextPayload)
   return view
+}
+
+export const readOnboardingDismissedPref = (userId: string | null | undefined): boolean => {
+  if (!userId) {
+    return false
+  }
+  const stored = readUiStorage<StoredOnboardingDismissed | null>('onboardingDismissed', null)
+  return Boolean(stored && stored.userId === userId && stored.dismissed === true)
+}
+
+export const writeOnboardingDismissedPref = (
+  userId: string | null | undefined,
+  dismissed: boolean
+): boolean => {
+  if (!userId) {
+    return false
+  }
+  const payload: StoredOnboardingDismissed = {
+    userId,
+    dismissed
+  }
+  return writeUiStorage('onboardingDismissed', payload)
 }

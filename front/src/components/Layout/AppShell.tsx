@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, Suspense } from 'react'
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
+import { FiWifiOff } from 'react-icons/fi'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { ConfirmDialog } from '@/components/General/ConfirmDialog'
@@ -6,6 +7,7 @@ import { Loader } from '@/components/General/Loader'
 import { ChangelogModal } from '@/components/Layout/ChangelogModal'
 import { CreateMenuModal } from '@/components/Layout/CreateMenuModal'
 import { HelpCenterModal } from '@/components/Layout/HelpCenterModal'
+import { OnboardingTourModal } from '@/components/Layout/OnboardingTourModal'
 import { QuickBoardSwitcherModal } from '@/components/Layout/QuickBoardSwitcherModal'
 import { ShortcutsModal } from '@/components/Layout/ShortcutsModal'
 import { Sidebar } from '@/components/Layout/Sidebar'
@@ -22,6 +24,7 @@ import {
   receiveRealtimeNotification,
   setSocketConnected
 } from '@/store/slices/realtimeNotificationsSlice'
+import { setOfflineStatus } from '@/store/slices/uiSlice'
 import {
   closeCreateModal,
   fetchCatalogMeta,
@@ -29,6 +32,7 @@ import {
   openCreateModal
 } from '@/store/slices/workspaceSlice'
 import type { AppShellProps, CreateModalTab, HelpCenterTab } from '@/types/workspace'
+import { readOnboardingDismissedPref } from '@/utils/storage'
 
 const isTypingTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) {
@@ -48,10 +52,11 @@ export const AppShell = ({ children }: AppShellProps) => {
   const navigate = useNavigate()
   const { t } = useTranslate()
 
-  const userId = useAppSelector(state => state.auth.user?.id ?? null)
-  const keyboardShortcutsEnabled = useAppSelector(
-    state => state.auth.user?.keyboardShortcutsEnabled
-  )
+  const user = useAppSelector(state => state.auth.user)
+  const userId = user?.id ?? null
+  const onboardingCompleted = user?.onboardingCompleted
+  const keyboardShortcutsEnabled = user?.keyboardShortcutsEnabled
+  const isOffline = useAppSelector(state => state.ui.isOffline)
   const submittingLogout = useAppSelector(state => state.auth.submitting)
   const createModalOpen = useAppSelector(state => state.workspaces.createModalOpen)
   const createModalTab = useAppSelector(state => state.workspaces.createModalTab)
@@ -63,10 +68,49 @@ export const AppShell = ({ children }: AppShellProps) => {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [helpTab, setHelpTab] = useState<HelpCenterTab>('guides')
+  const [tourOpen, setTourOpen] = useState(false)
   const [changelogOpen, setChangelogOpen] = useState(false)
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
+  const autoTourCheckedUserRef = useRef<string | null>(null)
 
   const shortcutsEnabled = keyboardShortcutsEnabled !== false
+
+  useEffect(() => {
+    const syncOfflineFlag = () => {
+      dispatch(setOfflineStatus(typeof navigator !== 'undefined' && navigator.onLine === false))
+    }
+
+    const handleOnline = () => {
+      dispatch(setOfflineStatus(false))
+    }
+
+    const handleOffline = () => {
+      dispatch(setOfflineStatus(true))
+    }
+
+    syncOfflineFlag()
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [dispatch])
+
+  useEffect(() => {
+    if (!userId) {
+      autoTourCheckedUserRef.current = null
+      setTourOpen(false)
+      return
+    }
+    if (autoTourCheckedUserRef.current === userId) {
+      return
+    }
+    autoTourCheckedUserRef.current = userId
+    if (onboardingCompleted === false && !readOnboardingDismissedPref(userId)) {
+      setTourOpen(true)
+    }
+  }, [onboardingCompleted, userId])
 
   useEffect(() => {
     void dispatch(fetchWorkspaces())
@@ -160,9 +204,17 @@ export const AppShell = ({ children }: AppShellProps) => {
         onOpenQuickSwitcher={() => setSwitcherOpen(true)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onOpenHelpCenter={handleOpenHelpCenter}
+        onOpenOnboardingTour={() => setTourOpen(true)}
         onOpenChangelog={() => setChangelogOpen(true)}
         onRequestLogout={() => setLogoutDialogOpen(true)}
       />
+
+      {isOffline && (
+        <div className="tk-offline-banner" role="status" aria-live="polite">
+          <FiWifiOff aria-hidden="true" />
+          <span>{t('offline.globalBanner')}</span>
+        </div>
+      )}
 
       <div className="tk-app-shell__body">
         <Sidebar onOpenCreate={handleOpenCreate} />
@@ -200,7 +252,18 @@ export const AppShell = ({ children }: AppShellProps) => {
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
-      <HelpCenterModal open={helpOpen} initialTab={helpTab} onClose={() => setHelpOpen(false)} />
+      <HelpCenterModal
+        open={helpOpen}
+        initialTab={helpTab}
+        onClose={() => setHelpOpen(false)}
+        onStartOnboardingTour={() => setTourOpen(true)}
+      />
+
+      <OnboardingTourModal
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        onBoardOpened={boardId => navigate(`/boards/${boardId}`)}
+      />
 
       <ChangelogModal
         open={changelogOpen}

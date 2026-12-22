@@ -8,6 +8,7 @@ import type {
   KeyboardShortcutItem,
   OnboardingStepItem
 } from '@/types/catalog'
+import type { OnboardingTourStepItem } from '@/types/offlineAndOnboarding'
 import type {
   DbBoardBackgroundType,
   RecentBoardEntry,
@@ -166,6 +167,64 @@ export const helpGuideTopics: HelpGuideTopic[] = [
     stepsKeys: ['help.topic.boards.step1', 'help.topic.boards.step2', 'help.topic.boards.step3']
   },
   {
+    id: 'kanban',
+    titleKey: 'help.topic.kanban.title',
+    summaryKey: 'help.topic.kanban.summary',
+    stepsKeys: ['help.topic.kanban.step1', 'help.topic.kanban.step2', 'help.topic.kanban.step3']
+  },
+  {
+    id: 'views',
+    titleKey: 'help.topic.views.title',
+    summaryKey: 'help.topic.views.summary',
+    stepsKeys: ['help.topic.views.step1', 'help.topic.views.step2', 'help.topic.views.step3']
+  },
+  {
+    id: 'inboxPlanner',
+    titleKey: 'help.topic.inboxPlanner.title',
+    summaryKey: 'help.topic.inboxPlanner.summary',
+    stepsKeys: [
+      'help.topic.inboxPlanner.step1',
+      'help.topic.inboxPlanner.step2',
+      'help.topic.inboxPlanner.step3'
+    ]
+  },
+  {
+    id: 'automation',
+    titleKey: 'help.topic.automation.title',
+    summaryKey: 'help.topic.automation.summary',
+    stepsKeys: [
+      'help.topic.automation.step1',
+      'help.topic.automation.step2',
+      'help.topic.automation.step3'
+    ]
+  },
+  {
+    id: 'importExport',
+    titleKey: 'help.topic.importExport.title',
+    summaryKey: 'help.topic.importExport.summary',
+    stepsKeys: [
+      'help.topic.importExport.step1',
+      'help.topic.importExport.step2',
+      'help.topic.importExport.step3'
+    ]
+  },
+  {
+    id: 'offline',
+    titleKey: 'help.topic.offline.title',
+    summaryKey: 'help.topic.offline.summary',
+    stepsKeys: ['help.topic.offline.step1', 'help.topic.offline.step2', 'help.topic.offline.step3']
+  },
+  {
+    id: 'shortcuts',
+    titleKey: 'help.topic.shortcuts.title',
+    summaryKey: 'help.topic.shortcuts.summary',
+    stepsKeys: [
+      'help.topic.shortcuts.step1',
+      'help.topic.shortcuts.step2',
+      'help.topic.shortcuts.step3'
+    ]
+  },
+  {
     id: 'templates',
     titleKey: 'help.topic.templates.title',
     summaryKey: 'help.topic.templates.summary',
@@ -180,6 +239,53 @@ export const helpGuideTopics: HelpGuideTopic[] = [
     titleKey: 'help.topic.plans.title',
     summaryKey: 'help.topic.plans.summary',
     stepsKeys: ['help.topic.plans.step1', 'help.topic.plans.step2', 'help.topic.plans.step3']
+  }
+]
+
+export const onboardingTourSteps: OnboardingTourStepItem[] = [
+  {
+    id: 'tour-workspaces',
+    titleKey: 'onboarding.tour.step1.title',
+    descriptionKey: 'onboarding.tour.step1.description',
+    badgeKey: 'onboarding.tour.step1.badge',
+    highlightsKeys: [
+      'onboarding.tour.step1.point1',
+      'onboarding.tour.step1.point2',
+      'onboarding.tour.step1.point3'
+    ]
+  },
+  {
+    id: 'tour-kanban-views',
+    titleKey: 'onboarding.tour.step2.title',
+    descriptionKey: 'onboarding.tour.step2.description',
+    badgeKey: 'onboarding.tour.step2.badge',
+    highlightsKeys: [
+      'onboarding.tour.step2.point1',
+      'onboarding.tour.step2.point2',
+      'onboarding.tour.step2.point3'
+    ]
+  },
+  {
+    id: 'tour-planner-offline',
+    titleKey: 'onboarding.tour.step3.title',
+    descriptionKey: 'onboarding.tour.step3.description',
+    badgeKey: 'onboarding.tour.step3.badge',
+    highlightsKeys: [
+      'onboarding.tour.step3.point1',
+      'onboarding.tour.step3.point2',
+      'onboarding.tour.step3.point3'
+    ]
+  },
+  {
+    id: 'tour-sample-shortcuts',
+    titleKey: 'onboarding.tour.step4.title',
+    descriptionKey: 'onboarding.tour.step4.description',
+    badgeKey: 'onboarding.tour.step4.badge',
+    highlightsKeys: [
+      'onboarding.tour.step4.point1',
+      'onboarding.tour.step4.point2',
+      'onboarding.tour.step4.point3'
+    ]
   }
 ]
 

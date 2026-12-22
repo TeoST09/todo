@@ -47,6 +47,9 @@ import type {
   PublicBoardResponse,
   RevokeShareLinkInput,
   RevokeShareLinkResult,
+  SampleBoardEnsureResult,
+  SampleBoardIdRow,
+  SampleWorkspaceRow,
   UpdateBoardInput,
   UpdateBoardMemberRoleInput
 } from '@/types/board'
@@ -59,6 +62,12 @@ import {
 } from '@/utils/accessControl'
 import { recordActivityLog } from '@/utils/activityLogger'
 import { AppError } from '@/utils/appError'
+import {
+  createPersonalWorkspaceRecord,
+  createSampleBoardRecords,
+  personalWorkspaceName,
+  sampleBoardTitle
+} from '@/utils/sampleBoardSeed'
 import { generateOpaqueToken } from '@/utils/security'
 
 export const maxBoardBackgroundSizeBytes = 8 * 1024 * 1024
@@ -738,6 +747,99 @@ export const createBoard = async (
   }
 
   return getBoardDetail(boardId, user, deps)
+}
+
+export const ensureSampleBoardForUser = async (
+  user: AuthUser,
+  deps?: BoardServiceDependencies
+): Promise<SampleBoardEnsureResult> => {
+  const pool = deps?.pool ?? getPool()
+
+  const [existingRows] = await pool.execute<SampleBoardIdRow[]>(
+    `SELECT b.id
+     FROM boards b
+     INNER JOIN workspaces w ON w.id = b.workspace_id
+     LEFT JOIN board_members bm ON bm.board_id = b.id AND bm.user_id = ?
+     LEFT JOIN workspace_members wm ON wm.workspace_id = w.id AND wm.user_id = ?
+     WHERE b.is_closed = 0
+       AND b.is_template = 0
+       AND b.title = ?
+       AND (
+         bm.user_id IS NOT NULL
+         OR w.owner_id = ?
+         OR wm.role IN ('owner', 'admin')
+         OR (b.visibility = 'workspace' AND wm.user_id IS NOT NULL)
+       )
+     ORDER BY CASE WHEN bm.user_id IS NOT NULL THEN 0 ELSE 1 END, b.created_at ASC
+     LIMIT 1`,
+    [user.id, user.id, sampleBoardTitle, user.id]
+  )
+
+  if (existingRows[0]?.id) {
+    const existingBoard = await getBoardDetail(existingRows[0].id, user, deps)
+    return {
+      board: existingBoard,
+      created: false
+    }
+  }
+
+  const connection = await pool.getConnection()
+  let targetWorkspaceId: string
+  let targetBoardId: string
+
+  try {
+    await connection.beginTransaction()
+
+    const [workspaceRows] = await connection.execute<SampleWorkspaceRow[]>(
+      `SELECT w.id, w.plan_tier
+       FROM workspaces w
+       LEFT JOIN workspace_members wm ON wm.workspace_id = w.id AND wm.user_id = ?
+       WHERE w.owner_id = ? OR wm.role = 'owner'
+       ORDER BY CASE WHEN w.name = ? THEN 0 ELSE 1 END, w.created_at ASC
+       LIMIT 1`,
+      [user.id, user.id, personalWorkspaceName]
+    )
+
+    if (workspaceRows[0]) {
+      targetWorkspaceId = workspaceRows[0].id
+      await assertWorkspaceOpenBoardsQuota(
+        targetWorkspaceId,
+        workspaceRows[0].plan_tier,
+        connection
+      )
+    } else {
+      targetWorkspaceId = await createPersonalWorkspaceRecord(connection, user.id, user.fullName)
+    }
+
+    targetBoardId = await createSampleBoardRecords(connection, targetWorkspaceId, user.id)
+
+    await recordActivityLog(
+      {
+        workspaceId: targetWorkspaceId,
+        boardId: targetBoardId,
+        actorId: user.id,
+        actionType: 'board.created',
+        summary: `${user.fullName} creó el tablero de ejemplo "${sampleBoardTitle}".`,
+        metadata: {
+          sampleBoard: true
+        }
+      },
+      connection
+    )
+
+    await connection.commit()
+  } catch (err) {
+    await connection.rollback()
+    throw err
+  } finally {
+    connection.release()
+  }
+
+  const createdBoard = await getBoardDetail(targetBoardId, user, deps)
+  return {
+    board: createdBoard,
+    created: true
+  }
 }
 
 export const updateBoard = async (

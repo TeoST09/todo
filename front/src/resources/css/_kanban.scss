@@ -551,6 +551,8 @@
   color: var(--tk-text-primary);
   box-shadow: var(--tk-shadow-sm);
   position: relative;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
   transition:
     box-shadow var(--tk-duration-fast) var(--tk-ease-standard),
     border-color var(--tk-duration-fast) var(--tk-ease-standard);
@@ -559,6 +561,7 @@
     position: sticky;
     left: 0;
     z-index: 6;
+    content-visibility: visible;
     box-shadow: var(--tk-shadow-lg);
     border-color: var(--tk-brand-primary);
   }
@@ -752,6 +755,24 @@
     padding: var(--tk-list-padding);
     overflow-y: auto;
     min-height: 24px;
+  }
+
+  &__show-more-btn {
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: var(--tk-radius-md);
+    border: 1px dashed var(--tk-border-default);
+    background: var(--tk-bg-surface);
+    color: var(--tk-brand-primary);
+    font-size: var(--tk-text-xs);
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: background-color var(--tk-duration-fast) var(--tk-ease-standard);
+
+    &:hover {
+      background: var(--tk-brand-primary-soft);
+    }
   }
 
   &__footer {
@@ -1785,6 +1806,22 @@
     color: var(--tk-text-primary);
     font-size: var(--tk-text-xs);
   }
+}
+
+.tk-kanban-list {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+.tk-kanban-card,
+.tk-card-preview {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+
+.tk-drag-overlay-card,
+.tk-drag-overlay-list {
+  content-visibility: visible;
 }
 
 // Vista de impresión limpia (@media print)
