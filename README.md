@@ -2,7 +2,7 @@
 
 # TodoKanban — Gestión Visual de Proyectos Kanban
 
-**Aplicación web full-stack inspirada en Trello (clon funcional y experiencia SaaS propia), construida end-to-end mediante orquestación multi-agente con Hexa Agent.**
+**Aplicación web full-stack inspirada en Trello (clon funcional y experiencia SaaS propia), construida end-to-end mediante orquestación multi-agente con un Agente desarrollado por uno mismo.**
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0F172A)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -15,7 +15,7 @@
 [![MySQL](https://img.shields.io/badge/MySQL-3306-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
 [![Zod](https://img.shields.io/badge/Zod-4.6-3E67B1?style=for-the-badge&logo=zod&logoColor=white)](https://zod.dev/)
 [![Vitest](https://img.shields.io/badge/Vitest-3.1-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Multi-Agent Orchestrator](https://img.shields.io/badge/Hexa_Agent-Multi--Agente-4F46E5?style=for-the-badge)](#desarrollo-con-orquestador-multi-agente)
+[![Multi-Agent Orchestrator](https://img.shields.io/badge/Agent-Multi--Agente-4F46E5?style=for-the-badge)](#desarrollo-con-orquestador-multi-agente)
 
 **Repositorio de la aplicación:** https://github.com/TeoST09/todo  
 **Landing page SEO conectada:** https://github.com/TeoST09/todo-landing
@@ -28,7 +28,7 @@
 
 **TodoKanban** es una plataforma completa de gestión de proyectos basada en metodología Kanban, concebida como un **clon funcional y evolución propia de Trello**. Organiza el trabajo de equipos y usuarios individuales mediante espacios de trabajo (*workspaces*), tableros, listas y tarjetas interactivas, con colaboración en tiempo real, vistas múltiples, bandeja de entrada personal, planificador diario y automatizaciones configurables mediante reglas manuales.
 
-Todo el proyecto fue planificado, implementado, auditado y validado mediante **un orquestador con subagentes especializados (`Hexa Agent`)**, dividiendo el trabajo en 14 alcances incrementales (`scope-01` a `scope-14`) con controles de calidad automáticos (`Quality Gate`), auditoría estricta de **QA** y revisión **Infra / FinOps / Seguridad** antes de cada commit.
+Todo el proyecto fue planificado, implementado, auditado y validado mediante **un orquestador con subagentes especializados (`Agent`, desarrollado por uno mismo)**, dividiendo el trabajo en 14 alcances incrementales (`scope-01` a `scope-14`) con controles de calidad automáticos (`Quality Gate`), auditoría estricta de **QA** y revisión **Infra / FinOps / Seguridad** antes de cada commit.
 
 ---
 
@@ -170,7 +170,7 @@ todo-kanban/
 
 ## Desarrollo con orquestador multi-agente
 
-El proyecto se ejecutó utilizando **Hexa Agent** como orquestador central sobre los repositorios conectados:
+El proyecto se ejecutó utilizando **Agent** (un Agente desarrollado por uno mismo) como orquestador central sobre los repositorios conectados:
 
 - **Fase de Diseño e Identidad (`designer`)**: definición de paleta en tema claro/oscuro, tipografía, tokens visuales y logotipo vectorial propio.
 - **Arquitectura y Planificación**: descomposición en **14 alcances full-stack** (`scope-01` a `scope-14`) más un alcance dedicado para la **landing pública SEO** en [todo-landing](https://github.com/TeoST09/todo-landing).
